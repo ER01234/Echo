@@ -3,12 +3,22 @@ import { gameConfig } from './data/game-config';
 import { SceneKey, sceneOrder } from './data/scenes';
 import { BootScene } from './render/BootScene';
 import { GameScene } from './render/GameScene';
+import { loadUiFont } from './render/load-font';
 
 /** Every scene key from `sceneOrder` must be mapped to its scene class here. */
 const sceneClasses = {
   [SceneKey.Boot]: BootScene,
   [SceneKey.Game]: GameScene,
 } as const;
+
+// Phaser bakes text into canvas textures as soon as a scene is created, so the
+// bundled font has to be ready before the game boots. A missing font is not
+// fatal: the text styles fall back to monospace.
+const fontReady = await loadUiFont(document.fonts);
+
+if (!fontReady) {
+  console.warn('[boot] UI font is unavailable; using the monospace fallback');
+}
 
 export const game = new Phaser.Game({
   type: Phaser.AUTO,

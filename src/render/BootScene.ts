@@ -2,19 +2,20 @@ import Phaser from 'phaser';
 import { unlockAudio } from '../audio/audio-unlock';
 import type { UnlockableAudio } from '../audio/audio-unlock';
 import { bootScreen } from '../data/boot-screen';
-import { gameConfig } from '../data/game-config';
+import { palette } from '../data/palette';
 import { SceneKey } from '../data/scenes';
+import { uiFont } from '../data/typography';
 
 const TITLE_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
-  fontFamily: 'monospace',
-  fontSize: '72px',
-  color: '#7fe7ff',
+  fontFamily: uiFont.stack,
+  fontSize: `${uiFont.sizes.title}px`,
+  color: palette.echo,
 };
 
 const PROMPT_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
-  fontFamily: 'monospace',
-  fontSize: '26px',
-  color: '#c9d4e3',
+  fontFamily: uiFont.stack,
+  fontSize: `${uiFont.sizes.prompt}px`,
+  color: palette.text,
 };
 
 /**
@@ -34,7 +35,7 @@ export class BootScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.scale;
 
-    this.cameras.main.setBackgroundColor(gameConfig.backgroundColor);
+    this.cameras.main.setBackgroundColor(palette.bg);
 
     this.add
       .text(width / 2, height / 2 - 40, bootScreen.title, TITLE_STYLE)

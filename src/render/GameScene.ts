@@ -1,16 +1,17 @@
 import Phaser from 'phaser';
-import { gameConfig } from '../data/game-config';
+import { palette } from '../data/palette';
+import { uiFont } from '../data/typography';
 
 const TITLE_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
-  fontFamily: 'monospace',
-  fontSize: '72px',
-  color: '#7fe7ff',
+  fontFamily: uiFont.stack,
+  fontSize: `${uiFont.sizes.title}px`,
+  color: palette.echo,
 };
 
 const SUBTITLE_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
-  fontFamily: 'monospace',
-  fontSize: '20px',
-  color: '#5c7080',
+  fontFamily: uiFont.stack,
+  fontSize: `${uiFont.sizes.subtitle}px`,
+  color: palette.muted,
 };
 
 /**
@@ -27,7 +28,7 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.scale;
 
-    this.cameras.main.setBackgroundColor(gameConfig.backgroundColor);
+    this.cameras.main.setBackgroundColor(palette.bg);
 
     this.add
       .text(width / 2, height / 2 - 24, 'ECHO', TITLE_STYLE)

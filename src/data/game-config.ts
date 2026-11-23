@@ -1,3 +1,5 @@
+import { palette } from './palette';
+
 /**
  * Presentation-level settings for the Phaser canvas.
  *
@@ -8,7 +10,7 @@ export const gameConfig = {
   parent: 'game-root',
   width: 1280,
   height: 720,
-  backgroundColor: '#0b0e14',
+  backgroundColor: palette.bg,
 } as const;
 
 export type GameConfig = typeof gameConfig;
