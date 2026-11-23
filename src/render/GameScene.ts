@@ -13,6 +13,8 @@ import type { PlayerState } from '../sim/player';
 import { createPlayer, isPlayerInvulnerable } from '../sim/player';
 import { createRoom } from '../sim/room';
 import { World } from '../sim/world';
+import { isDebugEnabled } from '../ui/debug-flag';
+import { DebugOverlay } from './DebugOverlay';
 import { Hud } from './Hud';
 
 const PROJECTILE_POOL_SIZE = 64;
@@ -63,6 +65,7 @@ export class GameScene extends Phaser.Scene {
   private projectileCircles: Phaser.GameObjects.Arc[] = [];
   private shardCircles: Phaser.GameObjects.Arc[] = [];
   private hud!: Hud;
+  private debugOverlay: DebugOverlay | null = null;
   private keys!: ControlKeys;
   private dashKey!: Phaser.Input.Keyboard.Key;
   private restartKey!: Phaser.Input.Keyboard.Key;
@@ -109,9 +112,10 @@ export class GameScene extends Phaser.Scene {
 
     this.bindKeys();
     this.hud = new Hud(this);
+    this.debugOverlay = isDebugEnabled(window.location.search) ? new DebugOverlay(this) : null;
   }
 
-  override update(_time: number, delta: number): void {
+  override update(time: number, delta: number): void {
     if (this.ended) {
       if (Phaser.Input.Keyboard.JustDown(this.restartKey)) {
         this.scene.restart();
@@ -136,6 +140,7 @@ export class GameScene extends Phaser.Scene {
     this.syncPool(this.projectileCircles, this.world.projectiles);
     this.syncPool(this.shardCircles, this.world.shards);
     this.hud.update(this.world);
+    this.debugOverlay?.update(this.world, this.game.loop.actualFps, time);
 
     if (!this.player.alive) {
       this.showDeath();
