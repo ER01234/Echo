@@ -15,6 +15,7 @@ export const uiFont = {
     title: 72,
     prompt: 26,
     subtitle: 20,
+    hud: 18,
   },
   /** Latin and Cyrillic characters that must be present before the game boots. */
   sampleText: 'ECHO Нажмите, чтобы начать',

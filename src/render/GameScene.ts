@@ -13,6 +13,7 @@ import type { InputState } from '../sim/input';
 import type { PlayerState } from '../sim/player';
 import { createPlayer, isPlayerInvulnerable } from '../sim/player';
 import { World } from '../sim/world';
+import { Hud } from './Hud';
 
 const PROJECTILE_POOL_SIZE = 64;
 const SHARD_POOL_SIZE = 256;
@@ -62,6 +63,7 @@ export class GameScene extends Phaser.Scene {
   private enemyCircles: Phaser.GameObjects.Arc[] = [];
   private projectileCircles: Phaser.GameObjects.Arc[] = [];
   private shardCircles: Phaser.GameObjects.Arc[] = [];
+  private hud!: Hud;
   private keys!: ControlKeys;
   private dashKey!: Phaser.Input.Keyboard.Key;
   private restartKey!: Phaser.Input.Keyboard.Key;
@@ -107,6 +109,7 @@ export class GameScene extends Phaser.Scene {
     camera.startFollow(this.playerRing, true, 0.2, 0.2);
 
     this.bindKeys();
+    this.hud = new Hud(this);
   }
 
   override update(_time: number, delta: number): void {
@@ -133,6 +136,7 @@ export class GameScene extends Phaser.Scene {
     this.syncPool(this.enemyCircles, this.world.enemies);
     this.syncPool(this.projectileCircles, this.world.projectiles);
     this.syncPool(this.shardCircles, this.world.shards);
+    this.hud.update(this.world);
 
     if (!this.player.alive) {
       this.showDeath();

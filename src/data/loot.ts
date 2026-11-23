@@ -9,6 +9,8 @@ export const shardDrop = {
   value: 1,
   /** Shard body radius in pixels. */
   radius: 6,
+  /** Pull speed toward the player once inside `pickupRadius`, pixels/second. */
+  pullSpeed: 420,
 } as const;
 
 export type ShardDrop = typeof shardDrop;

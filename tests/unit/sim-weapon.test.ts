@@ -268,14 +268,14 @@ describe('projectiles', () => {
     const world = makeWorld();
     const player = makePlayer(world);
     player.attackCooldownFor = 10;
-    const shard = spawnShard(world, 807, 600);
+    const shard = spawnShard(world, 912, 600);
 
     if (shard === null) {
       throw new Error('expected a shard');
     }
 
     const projectile = spawnProjectile(world, {
-      x: 800,
+      x: 900,
       y: 600,
       dirX: 1,
       dirY: 0,

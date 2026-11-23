@@ -1,0 +1,21 @@
+/**
+ * HUD copy and layout (task 1.6).
+ *
+ * Sizes are in game pixels at the 1280x720 design resolution; Phaser's FIT
+ * scaling takes care of the rest. Text and colours themselves come from
+ * `typography.ts` and `palette.ts`.
+ */
+export const hud = {
+  hpLabel: 'HP',
+  shardsLabel: 'ОСКОЛКИ',
+  /** Distance from the screen edges, pixels. */
+  margin: 24,
+  /** HP bar width, pixels. */
+  barWidth: 180,
+  /** HP bar height, pixels. */
+  barHeight: 8,
+  /** Vertical offset of the HP bar below the HP text, pixels. */
+  barOffsetY: 30,
+} as const;
+
+export type Hud = typeof hud;

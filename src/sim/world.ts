@@ -1,3 +1,4 @@
+import { roomConfig } from '../data/room';
 import { simConfig } from '../data/sim';
 import type { EnemyState } from './enemy';
 import { updateEnemies } from './enemy';
@@ -7,6 +8,7 @@ import { SpatialGrid } from './grid';
 import type { InputState } from './input';
 import { noInput } from './input';
 import type { ShardState } from './pickup';
+import { updateShards } from './pickup';
 import type { PlayerState } from './player';
 import { updatePlayer } from './player';
 import type { ProjectileState } from './projectile';
@@ -102,6 +104,14 @@ export class World {
 
   /** Shards dropped by dead enemies; collection arrives in task 1.6. */
   readonly shards: ShardState[] = [];
+
+  /** Shards collected during this run. */
+  shardsCollected = 0;
+
+  /** Seconds left in the current room; 0 once the timer has expired. */
+  get roomTimeLeft(): number {
+    return Math.max(0, roomConfig.durationSeconds - this.time);
+  }
 
   /** Completed fixed steps since the world was created. */
   tick = 0;
@@ -236,6 +246,7 @@ export class World {
 
     updateEnemies(this);
     updateWeapon(this);
+    updateShards(this);
 
     this.integrateBodies();
     this.rebuildGrid();
