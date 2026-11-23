@@ -1,42 +1,194 @@
 import Phaser from 'phaser';
+import { gameUi } from '../data/game-ui';
 import { palette } from '../data/palette';
+import { playerConfig } from '../data/player';
+import { simConfig } from '../data/sim';
 import { uiFont } from '../data/typography';
+import type { InputState } from '../sim/input';
+import type { PlayerState } from '../sim/player';
+import { createPlayer, isPlayerInvulnerable } from '../sim/player';
+import { World } from '../sim/world';
 
-const TITLE_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
-  fontFamily: uiFont.stack,
-  fontSize: `${uiFont.sizes.title}px`,
-  color: palette.echo,
+const colors = {
+  echo: Phaser.Display.Color.HexStringToColor(palette.echo).color,
+  text: Phaser.Display.Color.HexStringToColor(palette.text).color,
+  line: Phaser.Display.Color.HexStringToColor(palette.line).color,
+  shock: Phaser.Display.Color.HexStringToColor(palette.shock).color,
 };
 
-const SUBTITLE_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
+const DEATH_TITLE_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
+  fontFamily: uiFont.stack,
+  fontSize: `${uiFont.sizes.prompt}px`,
+  color: palette.danger,
+};
+
+const DEATH_HINT_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
   fontFamily: uiFont.stack,
   fontSize: `${uiFont.sizes.subtitle}px`,
   color: palette.muted,
 };
 
+interface ControlKeys {
+  up: Phaser.Input.Keyboard.Key[];
+  down: Phaser.Input.Keyboard.Key[];
+  left: Phaser.Input.Keyboard.Key[];
+  right: Phaser.Input.Keyboard.Key[];
+}
+
 /**
- * Placeholder combat scene.
+ * Combat scene: owns the simulation world and turns it into pictures.
  *
- * Task 0.1 only proves the toolchain: the real arena, player and enemies arrive
- * in stage 1. Everything here is throwaway scaffolding.
+ * The scene never moves entities itself. Every frame it converts the keyboard
+ * into an `InputState`, feeds real elapsed time to `world.advance()` (which runs
+ * whole fixed steps) and only mirrors the resulting positions into Phaser
+ * objects. That keeps gameplay deterministic and free of Phaser imports in
+ * `src/sim/`.
  */
 export class GameScene extends Phaser.Scene {
+  private world!: World;
+  private player!: PlayerState;
+  private playerRing!: Phaser.GameObjects.Arc;
+  private playerCore!: Phaser.GameObjects.Arc;
+  private keys!: ControlKeys;
+  private dashKey!: Phaser.Input.Keyboard.Key;
+  private restartKey!: Phaser.Input.Keyboard.Key;
+  private pendingDash = false;
+  private deathShown = false;
+
   constructor() {
     super({ key: 'GameScene' });
   }
 
   create(): void {
-    const { width, height } = this.scale;
+    this.world = new World({ seed: simConfig.defaultRunSeed });
 
-    this.cameras.main.setBackgroundColor(palette.bg);
+    const player = createPlayer(this.world);
+
+    if (player === null) {
+      throw new Error('GameScene could not spawn the player');
+    }
+
+    this.player = player;
+    this.pendingDash = false;
+    this.deathShown = false;
+
+    const camera = this.cameras.main;
+    camera.setBackgroundColor(palette.bg);
+    camera.setBounds(0, 0, this.world.arenaWidth, this.world.arenaHeight);
+
+    this.drawArena();
+
+    this.playerRing = this.add
+      .circle(player.entity.x, player.entity.y, playerConfig.radius, colors.echo, 0.18)
+      .setStrokeStyle(3, colors.echo)
+      .setDepth(10);
+
+    this.playerCore = this.add
+      .circle(player.entity.x, player.entity.y, playerConfig.radius * 0.35, colors.text, 1)
+      .setDepth(11);
+
+    camera.startFollow(this.playerRing, true, 0.2, 0.2);
+
+    this.bindKeys();
+  }
+
+  override update(_time: number, delta: number): void {
+    if (this.deathShown) {
+      if (Phaser.Input.Keyboard.JustDown(this.restartKey)) {
+        this.scene.restart();
+      }
+
+      return;
+    }
+
+    const steps = this.world.advance(delta / 1000, this.readInput());
+
+    if (steps > 0) {
+      this.pendingDash = false;
+    }
+
+    const { entity } = this.player;
+    const ringColor = isPlayerInvulnerable(this.player) ? colors.shock : colors.echo;
+
+    this.playerRing.setPosition(entity.x, entity.y).setStrokeStyle(3, ringColor);
+    this.playerCore.setPosition(entity.x, entity.y);
+
+    if (!this.player.alive) {
+      this.showDeath();
+    }
+  }
+
+  private bindKeys(): void {
+    const keyboard = this.input.keyboard;
+
+    if (!keyboard) {
+      throw new Error('GameScene needs the keyboard input plugin');
+    }
+
+    const key = (code: number): Phaser.Input.Keyboard.Key => keyboard.addKey(code);
+
+    this.keys = {
+      up: [key(Phaser.Input.Keyboard.KeyCodes.W), key(Phaser.Input.Keyboard.KeyCodes.UP)],
+      down: [key(Phaser.Input.Keyboard.KeyCodes.S), key(Phaser.Input.Keyboard.KeyCodes.DOWN)],
+      left: [key(Phaser.Input.Keyboard.KeyCodes.A), key(Phaser.Input.Keyboard.KeyCodes.LEFT)],
+      right: [key(Phaser.Input.Keyboard.KeyCodes.D), key(Phaser.Input.Keyboard.KeyCodes.RIGHT)],
+    };
+    this.dashKey = key(Phaser.Input.Keyboard.KeyCodes.SPACE);
+    this.restartKey = key(Phaser.Input.Keyboard.KeyCodes.R);
+  }
+
+  private readInput(): InputState {
+    const isDown = (list: Phaser.Input.Keyboard.Key[]): boolean => list.some((key) => key.isDown);
+
+    if (Phaser.Input.Keyboard.JustDown(this.dashKey)) {
+      this.pendingDash = true;
+    }
+
+    return {
+      moveX: Number(isDown(this.keys.right)) - Number(isDown(this.keys.left)),
+      moveY: Number(isDown(this.keys.down)) - Number(isDown(this.keys.up)),
+      dash: this.pendingDash,
+    };
+  }
+
+  private drawArena(): void {
+    const { arenaWidth, arenaHeight } = this.world;
+    const graphics = this.add.graphics().setDepth(0);
+
+    graphics.lineStyle(1, colors.line, 0.7);
+
+    for (let x = 0; x <= arenaWidth; x += simConfig.gridCellSize) {
+      graphics.lineBetween(x, 0, x, arenaHeight);
+    }
+
+    for (let y = 0; y <= arenaHeight; y += simConfig.gridCellSize) {
+      graphics.lineBetween(0, y, arenaWidth, y);
+    }
+
+    graphics.lineStyle(2, colors.echo, 0.35);
+    graphics.strokeRect(0, 0, arenaWidth, arenaHeight);
+  }
+
+  private showDeath(): void {
+    this.deathShown = true;
+
+    this.cameras.main.stopFollow();
+    this.playerRing.setVisible(false);
+    this.playerCore.setVisible(false);
+
+    const centerX = this.scale.width / 2;
+    const centerY = this.scale.height / 2;
 
     this.add
-      .text(width / 2, height / 2 - 24, 'ECHO', TITLE_STYLE)
+      .text(centerX, centerY - 24, gameUi.deathTitle, DEATH_TITLE_STYLE)
       .setOrigin(0.5)
-      .setLetterSpacing(18);
+      .setScrollFactor(0)
+      .setDepth(100);
 
     this.add
-      .text(width / 2, height / 2 + 56, 'stage 0.1 - toolchain online', SUBTITLE_STYLE)
-      .setOrigin(0.5);
+      .text(centerX, centerY + 28, gameUi.deathHint, DEATH_HINT_STYLE)
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(100);
   }
 }

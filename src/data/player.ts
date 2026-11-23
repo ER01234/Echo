@@ -1,0 +1,42 @@
+import type { StatKey } from './stats';
+
+/**
+ * Starting stats of the Chronicker, approved by the project owner on
+ * 2026-11-23. Balance values live in `src/data/` so the simulation never hard-
+ * codes them; upgrades will modify a copy of this block.
+ */
+export const playerStats: Readonly<Record<StatKey, number>> = {
+  maxHp: 100,
+  moveSpeed: 220,
+  damage: 10,
+  attackSpeed: 2,
+  critChance: 0.05,
+  critMult: 1.5,
+  area: 1,
+  projectileCount: 1,
+  pierce: 0,
+  pickupRadius: 80,
+  armor: 0,
+  dashCooldown: 2.5,
+  luck: 0,
+};
+
+/**
+ * Body and movement tuning for the player.
+ *
+ * Dash timings follow docs/02-game-design.md where it defines them
+ * (0.2 s invulnerability, cooldown from the stat block); dash duration and
+ * speed are the approved proposal for 1.3.
+ */
+export const playerConfig = {
+  /** Body radius in pixels, used for collisions and drawing. */
+  radius: 14,
+  /** How long the dash burst lasts, seconds. */
+  dashDuration: 0.15,
+  /** Dash velocity, pixels per second. */
+  dashSpeed: 900,
+  /** Invulnerability window that starts with the dash, seconds. */
+  invulnerableTime: 0.2,
+} as const;
+
+export type PlayerConfig = typeof playerConfig;

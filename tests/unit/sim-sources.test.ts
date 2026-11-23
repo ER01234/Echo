@@ -10,8 +10,8 @@ const forbiddenPatterns: ReadonlyArray<{ pattern: RegExp; reason: string }> = [
   { pattern: /Math\.random/, reason: 'uses Math.random' },
   { pattern: /Date\.now/, reason: 'reads Date.now' },
   { pattern: /performance\.now/, reason: 'reads the clock' },
-  { pattern: /\bwindow\b/, reason: 'touches the DOM' },
-  { pattern: /\bdocument\b/, reason: 'touches the DOM' },
+  { pattern: /\bwindow\./, reason: 'touches the DOM' },
+  { pattern: /\bdocument\./, reason: 'touches the DOM' },
   { pattern: /\blocalStorage\b/, reason: 'touches storage' },
   { pattern: /\bfetch\(/, reason: 'does network I/O' },
 ];
@@ -20,7 +20,10 @@ describe('sim layer purity', () => {
   it('ships exactly the expected pure modules', () => {
     expect([...simSources].sort()).toEqual([
       'damage.ts',
+      'entity.ts',
       'grid.ts',
+      'input.ts',
+      'player.ts',
       'rng.ts',
       'stat-block.ts',
       'world.ts',

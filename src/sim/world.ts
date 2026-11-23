@@ -1,43 +1,15 @@
 import { simConfig } from '../data/sim';
+import type { Entity, SpawnableKind } from './entity';
+import { Team } from './entity';
 import { SpatialGrid } from './grid';
+import type { InputState } from './input';
+import { noInput } from './input';
+import type { PlayerState } from './player';
+import { updatePlayer } from './player';
 import { Rng } from './rng';
 
-/** Combat sides. `Neutral` covers obstacles, pickups and as-yet-assigned bodies. */
-export const Team = {
-  Player: 0,
-  Enemy: 1,
-  Neutral: 2,
-} as const;
-
-export type Team = (typeof Team)[keyof typeof Team];
-
-/** `'none'` only marks a free pool slot; it is never spawned. */
-export type EntityKind = 'none' | 'player' | 'enemy' | 'projectile' | 'pickup';
-
-/** Kinds that can actually enter the world. */
-export type SpawnableKind = Exclude<EntityKind, 'none'>;
-
-/**
- * One simulated body.
- *
- * Entities are pooled by {@link World}: they are allocated once and reused, so
- * render/damage code must not hold references to despawned entities. Gameplay
- * stats (damage, statuses, AI) attach to this later; task 1.1 only needs the
- * deterministic skeleton.
- */
-export interface Entity {
-  id: number;
-  kind: EntityKind;
-  team: Team;
-  active: boolean;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  hp: number;
-  maxHp: number;
-  radius: number;
-}
+export { Team } from './entity';
+export type { Entity, EntityKind, SpawnableKind } from './entity';
 
 export interface WorldOptions {
   seed: number;
@@ -112,6 +84,9 @@ export class World {
 
   /** Pooled bodies; `active` marks live slots. Iteration order is slot order. */
   readonly entities: Entity[];
+
+  /** Player controller attached to this world; `null` until one is created. */
+  player: PlayerState | null = null;
 
   /** Completed fixed steps since the world was created. */
   tick = 0;
@@ -219,10 +194,16 @@ export class World {
     return true;
   }
 
-  /** Advance exactly one fixed step: integrate bodies, then rebuild the grid. */
-  step(): void {
+  /** Advance exactly one fixed step: player intent, bodies, then the grid. */
+  step(input: InputState = noInput): void {
     this.tick += 1;
     this.time = this.tick * this.fixedStep;
+
+    const player = this.player;
+
+    if (player !== null) {
+      updatePlayer(player, input, this.fixedStep);
+    }
 
     this.integrateBodies();
     this.rebuildGrid();
@@ -234,7 +215,7 @@ export class World {
    * Returns how many steps ran (0..maxSteps). Excess time beyond the cap is
    * discarded on purpose: the simulation never tries to replay a long freeze.
    */
-  advance(realDt: number): number {
+  advance(realDt: number, input: InputState = noInput): number {
     if (!Number.isFinite(realDt) || realDt <= 0) {
       return 0;
     }
@@ -246,7 +227,7 @@ export class World {
 
     while (this.accumulatorSeconds >= this.fixedStep && steps < this.maxSteps) {
       this.accumulatorSeconds -= this.fixedStep;
-      this.step();
+      this.step(input);
       steps += 1;
     }
 

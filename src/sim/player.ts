@@ -1,0 +1,215 @@
+import { playerConfig, playerStats } from '../data/player';
+import type { Entity } from './entity';
+import { Team } from './entity';
+import type { InputState } from './input';
+import { StatBlock } from './stat-block';
+import type { World } from './world';
+
+/** Below this a timer counts as elapsed; kills float residue after many steps. */
+const TIMER_EPSILON = 1e-9;
+
+export interface PlayerState {
+  readonly world: World;
+  readonly entity: Entity;
+  readonly stats: StatBlock;
+  alive: boolean;
+  /** Seconds of invulnerability left. */
+  invulnerableFor: number;
+  /** Seconds until the dash is ready again. */
+  dashCooldownFor: number;
+  /** Seconds of the dash burst left; 0 when not dashing. */
+  dashTimeLeft: number;
+  /** Normalised last non-zero movement direction, used by dash while idle. */
+  facingX: number;
+  facingY: number;
+  /** Normalised direction of the current dash. */
+  dashX: number;
+  dashY: number;
+}
+
+export interface CreatePlayerOptions {
+  x?: number;
+  y?: number;
+  stats?: StatBlock;
+}
+
+interface MoveIntent {
+  dirX: number;
+  dirY: number;
+  hasInput: boolean;
+}
+
+function clampMoveComponent(value: number): number {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+
+  return Math.max(-1, Math.min(1, value));
+}
+
+function decay(timer: number, dt: number): number {
+  const next = timer - dt;
+
+  return next <= TIMER_EPSILON ? 0 : next;
+}
+
+function readIntent(input: InputState): MoveIntent {
+  const moveX = clampMoveComponent(input.moveX);
+  const moveY = clampMoveComponent(input.moveY);
+  const length = Math.hypot(moveX, moveY);
+
+  if (length === 0) {
+    return { dirX: 0, dirY: 0, hasInput: false };
+  }
+
+  return { dirX: moveX / length, dirY: moveY / length, hasInput: true };
+}
+
+/**
+ * Create the player body at the arena centre (or at the requested point).
+ *
+ * Returns `null` when the entity pool is full. Only one player can exist per
+ * world: a second call throws instead of silently orphaning the first one.
+ */
+export function createPlayer(world: World, options: CreatePlayerOptions = {}): PlayerState | null {
+  if (world.player !== null) {
+    throw new Error('World already has a player');
+  }
+
+  const stats = options.stats ?? new StatBlock(playerStats);
+  const maxHp = stats.get('maxHp');
+  const entity = world.spawn(
+    'player',
+    options.x ?? world.arenaWidth / 2,
+    options.y ?? world.arenaHeight / 2,
+    { team: Team.Player, hp: maxHp, radius: playerConfig.radius },
+  );
+
+  if (entity === null) {
+    return null;
+  }
+
+  const player: PlayerState = {
+    world,
+    entity,
+    stats,
+    alive: true,
+    invulnerableFor: 0,
+    dashCooldownFor: 0,
+    dashTimeLeft: 0,
+    facingX: 1,
+    facingY: 0,
+    dashX: 0,
+    dashY: 0,
+  };
+
+  world.player = player;
+
+  return player;
+}
+
+/** True while the dash or its follow-up invulnerability window is active. */
+export function isPlayerInvulnerable(player: PlayerState): boolean {
+  return player.invulnerableFor > 0;
+}
+
+/** True while the dash burst is moving the player. */
+export function isPlayerDashing(player: PlayerState): boolean {
+  return player.dashTimeLeft > 0;
+}
+
+/**
+ * Advance the player by one fixed step.
+ *
+ * Movement intent is normalised, so diagonals are not faster. A dash request is
+ * honoured only when the cooldown is over; the dash locks velocity for its
+ * duration and grants invulnerability. Dead players keep zero velocity.
+ */
+export function updatePlayer(player: PlayerState, input: InputState, dt: number): void {
+  if (!Number.isFinite(dt) || dt <= 0) {
+    return;
+  }
+
+  const { entity } = player;
+
+  if (!player.alive) {
+    entity.vx = 0;
+    entity.vy = 0;
+    return;
+  }
+
+  player.invulnerableFor = decay(player.invulnerableFor, dt);
+  player.dashCooldownFor = decay(player.dashCooldownFor, dt);
+
+  const intent = readIntent(input);
+
+  if (intent.hasInput) {
+    player.facingX = intent.dirX;
+    player.facingY = intent.dirY;
+  }
+
+  if (player.dashTimeLeft > 0) {
+    player.dashTimeLeft = decay(player.dashTimeLeft, dt);
+
+    if (player.dashTimeLeft > 0) {
+      entity.vx = player.dashX * playerConfig.dashSpeed;
+      entity.vy = player.dashY * playerConfig.dashSpeed;
+      return;
+    }
+  }
+
+  if (input.dash && player.dashCooldownFor <= 0) {
+    const dirX = intent.hasInput ? intent.dirX : player.facingX;
+    const dirY = intent.hasInput ? intent.dirY : player.facingY;
+
+    player.dashTimeLeft = playerConfig.dashDuration;
+    player.dashCooldownFor = player.stats.get('dashCooldown');
+    player.invulnerableFor = Math.max(player.invulnerableFor, playerConfig.invulnerableTime);
+    player.dashX = dirX;
+    player.dashY = dirY;
+    entity.vx = dirX * playerConfig.dashSpeed;
+    entity.vy = dirY * playerConfig.dashSpeed;
+    return;
+  }
+
+  const speed = player.stats.get('moveSpeed');
+  entity.vx = intent.dirX * speed;
+  entity.vy = intent.dirY * speed;
+}
+
+/**
+ * Apply damage to the player.
+ *
+ * Returns the damage actually taken: `0` while invulnerable or already dead,
+ * and the clamped remainder when the hit is lethal. Death despawns the body and
+ * leaves `player.alive` false for the renderer to react to.
+ */
+export function damagePlayer(player: PlayerState, amount: number): number {
+  if (!Number.isFinite(amount) || amount < 0) {
+    throw new Error(`damagePlayer needs a finite non-negative amount, got ${amount}`);
+  }
+
+  if (!player.alive || player.invulnerableFor > 0) {
+    return 0;
+  }
+
+  const before = player.entity.hp;
+  const after = Math.max(0, before - amount);
+
+  player.entity.hp = after;
+
+  if (after === 0) {
+    killPlayer(player);
+  }
+
+  return before - after;
+}
+
+function killPlayer(player: PlayerState): void {
+  player.alive = false;
+  player.dashTimeLeft = 0;
+  player.invulnerableFor = 0;
+  player.entity.vx = 0;
+  player.entity.vy = 0;
+  player.world.despawn(player.entity);
+}
