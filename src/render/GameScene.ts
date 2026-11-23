@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
+import { enemyDefinitions, enemyRing } from '../data/enemies';
 import { gameUi } from '../data/game-ui';
 import { palette } from '../data/palette';
 import { playerConfig } from '../data/player';
 import { simConfig } from '../data/sim';
 import { uiFont } from '../data/typography';
+import { spawnEnemyRing } from '../sim/enemy';
 import type { InputState } from '../sim/input';
 import type { PlayerState } from '../sim/player';
 import { createPlayer, isPlayerInvulnerable } from '../sim/player';
@@ -14,6 +16,7 @@ const colors = {
   text: Phaser.Display.Color.HexStringToColor(palette.text).color,
   line: Phaser.Display.Color.HexStringToColor(palette.line).color,
   shock: Phaser.Display.Color.HexStringToColor(palette.shock).color,
+  steel: Phaser.Display.Color.HexStringToColor(palette.steel).color,
 };
 
 const DEATH_TITLE_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
@@ -49,6 +52,7 @@ export class GameScene extends Phaser.Scene {
   private player!: PlayerState;
   private playerRing!: Phaser.GameObjects.Arc;
   private playerCore!: Phaser.GameObjects.Arc;
+  private enemyCircles: Phaser.GameObjects.Arc[] = [];
   private keys!: ControlKeys;
   private dashKey!: Phaser.Input.Keyboard.Key;
   private restartKey!: Phaser.Input.Keyboard.Key;
@@ -77,6 +81,8 @@ export class GameScene extends Phaser.Scene {
     camera.setBounds(0, 0, this.world.arenaWidth, this.world.arenaHeight);
 
     this.drawArena();
+    this.createEnemyPool();
+    spawnEnemyRing(this.world, 'crawler', enemyRing.count);
 
     this.playerRing = this.add
       .circle(player.entity.x, player.entity.y, playerConfig.radius, colors.echo, 0.18)
@@ -112,6 +118,7 @@ export class GameScene extends Phaser.Scene {
 
     this.playerRing.setPosition(entity.x, entity.y).setStrokeStyle(3, ringColor);
     this.playerCore.setPosition(entity.x, entity.y);
+    this.syncEnemyCircles();
 
     if (!this.player.alive) {
       this.showDeath();
@@ -149,6 +156,43 @@ export class GameScene extends Phaser.Scene {
       moveY: Number(isDown(this.keys.down)) - Number(isDown(this.keys.up)),
       dash: this.pendingDash,
     };
+  }
+
+  private createEnemyPool(): void {
+    this.enemyCircles = [];
+
+    for (let i = 0; i < enemyRing.count; i += 1) {
+      const circle = this.add
+        .circle(0, 0, enemyDefinitions.crawler.radius, colors.steel, 0.9)
+        .setDepth(5)
+        .setVisible(false);
+
+      this.enemyCircles.push(circle);
+    }
+  }
+
+  private syncEnemyCircles(): void {
+    const enemies = this.world.enemies;
+
+    for (let i = 0; i < this.enemyCircles.length; i += 1) {
+      const circle = this.enemyCircles[i];
+
+      if (i >= enemies.length) {
+        if (circle.visible) {
+          circle.setVisible(false);
+        }
+
+        continue;
+      }
+
+      const enemy = enemies[i];
+
+      if (!circle.visible) {
+        circle.setVisible(true);
+      }
+
+      circle.setPosition(enemy.entity.x, enemy.entity.y);
+    }
   }
 
   private drawArena(): void {

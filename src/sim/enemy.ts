@@ -1,0 +1,142 @@
+import type { EnemyId } from '../data/enemies';
+import { enemyDefinitions, enemyRing } from '../data/enemies';
+import type { Entity } from './entity';
+import { Team } from './entity';
+import type { World } from './world';
+
+export interface EnemyState {
+  readonly entity: Entity;
+  readonly kind: EnemyId;
+  /** Chase speed in pixels per second; fixed per spawn from the definition. */
+  readonly speed: number;
+}
+
+const TWO_PI = Math.PI * 2;
+
+/**
+ * Spawn one enemy and register it for the per-step chase update.
+ * Returns `null` when the entity pool is exhausted.
+ */
+export function spawnEnemy(world: World, kind: EnemyId, x: number, y: number): EnemyState | null {
+  const definition = enemyDefinitions[kind];
+  const entity = world.spawn('enemy', x, y, {
+    team: Team.Enemy,
+    hp: definition.hp,
+    radius: definition.radius,
+  });
+
+  if (entity === null) {
+    return null;
+  }
+
+  const enemy: EnemyState = { entity, kind, speed: definition.speed };
+
+  world.enemies.push(enemy);
+
+  return enemy;
+}
+
+/**
+ * Spawn `count` enemies on a ring just inside the arena border.
+ *
+ * Angles are evenly spaced with a seeded jitter, so the ring is reproducible
+ * from the world seed but does not look like a perfect polygon. Every spawn
+ * point lies on the inset arena rectangle, which keeps enemies off-screen when
+ * the camera sits in the middle of the arena.
+ */
+export function spawnEnemyRing(
+  world: World,
+  kind: EnemyId,
+  count: number = enemyRing.count,
+): EnemyState[] {
+  if (!Number.isInteger(count) || count <= 0) {
+    throw new Error(`spawnEnemyRing needs a positive integer count, got ${count}`);
+  }
+
+  const spawned: EnemyState[] = [];
+  const centreX = world.arenaWidth / 2;
+  const centreY = world.arenaHeight / 2;
+  const halfWidth = Math.max(0, world.arenaWidth / 2 - enemyRing.inset);
+  const halfHeight = Math.max(0, world.arenaHeight / 2 - enemyRing.inset);
+  const angleStep = TWO_PI / count;
+  const jitter = angleStep * 0.25;
+
+  for (let i = 0; i < count; i += 1) {
+    const angle = i * angleStep + world.rng.range(0, jitter);
+    const dirX = Math.cos(angle);
+    const dirY = Math.sin(angle);
+
+    // Distance from the centre to the inset rectangle along this angle.
+    const toVerticalEdge =
+      Math.abs(dirX) < 1e-9 ? Number.POSITIVE_INFINITY : halfWidth / Math.abs(dirX);
+    const toHorizontalEdge =
+      Math.abs(dirY) < 1e-9 ? Number.POSITIVE_INFINITY : halfHeight / Math.abs(dirY);
+    const distance = Math.min(toVerticalEdge, toHorizontalEdge);
+
+    const enemy = spawnEnemy(world, kind, centreX + dirX * distance, centreY + dirY * distance);
+
+    if (enemy === null) {
+      break;
+    }
+
+    spawned.push(enemy);
+  }
+
+  return spawned;
+}
+
+/**
+ * Steer every enemy straight at the player, normalised to its chase speed.
+ *
+ * This is intentionally simple for task 1.4; separation, attack patterns and
+ * telegraphs come with the biome content (2.7). Without a live player the
+ * enemies stand still instead of drifting.
+ */
+export function updateEnemies(world: World): void {
+  const player = world.player;
+
+  if (player === null || !player.alive) {
+    for (const enemy of world.enemies) {
+      enemy.entity.vx = 0;
+      enemy.entity.vy = 0;
+    }
+
+    return;
+  }
+
+  const target = player.entity;
+
+  for (const enemy of world.enemies) {
+    if (!enemy.entity.active) {
+      continue;
+    }
+
+    const dx = target.x - enemy.entity.x;
+    const dy = target.y - enemy.entity.y;
+    const distance = Math.hypot(dx, dy);
+
+    if (distance === 0) {
+      enemy.entity.vx = 0;
+      enemy.entity.vy = 0;
+      continue;
+    }
+
+    enemy.entity.vx = (dx / distance) * enemy.speed;
+    enemy.entity.vy = (dy / distance) * enemy.speed;
+  }
+}
+
+/** Remove an enemy from the world and from the chase list. */
+export function despawnEnemy(world: World, enemy: EnemyState): boolean {
+  if (!world.despawn(enemy.entity)) {
+    return false;
+  }
+
+  const index = world.enemies.indexOf(enemy);
+
+  if (index >= 0) {
+    world.enemies.splice(index, 1);
+  }
+
+  return true;
+}

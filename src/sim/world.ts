@@ -1,4 +1,6 @@
 import { simConfig } from '../data/sim';
+import type { EnemyState } from './enemy';
+import { updateEnemies } from './enemy';
 import type { Entity, SpawnableKind } from './entity';
 import { Team } from './entity';
 import { SpatialGrid } from './grid';
@@ -87,6 +89,9 @@ export class World {
 
   /** Player controller attached to this world; `null` until one is created. */
   player: PlayerState | null = null;
+
+  /** Live enemies in spawn order; mirrors active enemy entities. */
+  readonly enemies: EnemyState[] = [];
 
   /** Completed fixed steps since the world was created. */
   tick = 0;
@@ -194,7 +199,7 @@ export class World {
     return true;
   }
 
-  /** Advance exactly one fixed step: player intent, bodies, then the grid. */
+  /** Advance exactly one fixed step: player, enemies, bodies, then the grid. */
   step(input: InputState = noInput): void {
     this.tick += 1;
     this.time = this.tick * this.fixedStep;
@@ -204,6 +209,8 @@ export class World {
     if (player !== null) {
       updatePlayer(player, input, this.fixedStep);
     }
+
+    updateEnemies(this);
 
     this.integrateBodies();
     this.rebuildGrid();

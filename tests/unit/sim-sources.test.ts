@@ -20,6 +20,7 @@ describe('sim layer purity', () => {
   it('ships exactly the expected pure modules', () => {
     expect([...simSources].sort()).toEqual([
       'damage.ts',
+      'enemy.ts',
       'entity.ts',
       'grid.ts',
       'input.ts',
