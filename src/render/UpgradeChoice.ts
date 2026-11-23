@@ -1,0 +1,197 @@
+import Phaser from 'phaser';
+import { palette } from '../data/palette';
+import { rarityPaletteKeys } from '../data/rarity';
+import { uiFont } from '../data/typography';
+import { upgradeUi } from '../data/upgrade-ui';
+import type { UpgradeDefinition } from '../data/upgrades';
+
+const OVERLAY_DEPTH = 90;
+const CARD_DEPTH = 91;
+const CARD_TEXT_DEPTH = 92;
+
+const SELECT_KEYS: Readonly<Record<string, number>> = {
+  Digit1: 0,
+  Numpad1: 0,
+  Digit2: 1,
+  Numpad2: 1,
+  Digit3: 2,
+  Numpad3: 2,
+};
+
+function toColor(css: string): number {
+  return Phaser.Display.Color.HexStringToColor(css).color;
+}
+
+export type UpgradePickHandler = (upgrade: UpgradeDefinition) => void;
+
+/**
+ * Post-room "choose one of three" overlay (task 2.2).
+ *
+ * The overlay is presentation only: it receives the already rolled upgrades and
+ * calls back with the chosen one. Input is handled by a single scene-level
+ * keydown listener plus clickable cards, and every created object is tracked so
+ * `destroy()` can remove the whole screen before the scene restarts.
+ */
+export class UpgradeChoice {
+  private readonly objects: Phaser.GameObjects.GameObject[] = [];
+  private readonly keyboard: Phaser.Input.Keyboard.KeyboardPlugin | null;
+  private destroyed = false;
+  private picked = false;
+
+  private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    const index = SELECT_KEYS[event.code];
+
+    if (index !== undefined) {
+      this.select(index);
+    }
+  };
+
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly upgrades: readonly UpgradeDefinition[],
+    private readonly onPick: UpgradePickHandler,
+  ) {
+    const { width, height } = scene.scale;
+    const card = upgradeUi.card;
+    const totalWidth = upgrades.length * card.width + Math.max(0, upgrades.length - 1) * card.gap;
+    const startX = width / 2 - totalWidth / 2 + card.width / 2;
+    const centerY = height / 2 + 30;
+
+    this.keyboard = scene.input.keyboard;
+    this.keyboard?.on('keydown', this.handleKeyDown);
+
+    const overlay = scene.add
+      .rectangle(0, 0, width, height, toColor(palette.void), 0.84)
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(OVERLAY_DEPTH);
+
+    this.objects.push(overlay);
+
+    this.createText(
+      width / 2,
+      92,
+      upgradeUi.title,
+      { fontSize: upgradeUi.sizes.title, color: palette.text },
+      OVERLAY_DEPTH + 1,
+    ).setOrigin(0.5, 0.5);
+
+    upgrades.forEach((upgrade, index) => {
+      this.createCard(upgrade, index, startX + index * (card.width + card.gap), centerY);
+    });
+
+    this.createText(
+      width / 2,
+      height - 48,
+      upgradeUi.hint,
+      { fontSize: upgradeUi.sizes.hint, color: palette.muted },
+      OVERLAY_DEPTH + 1,
+    ).setOrigin(0.5, 0.5);
+  }
+
+  /** Remove the overlay and its keyboard listener. Safe to call twice. */
+  destroy(): void {
+    if (this.destroyed) {
+      return;
+    }
+
+    this.destroyed = true;
+    this.keyboard?.off('keydown', this.handleKeyDown);
+
+    for (const object of this.objects) {
+      object.destroy();
+    }
+
+    this.objects.length = 0;
+  }
+
+  private select(index: number): void {
+    if (this.picked || index < 0 || index >= this.upgrades.length) {
+      return;
+    }
+
+    this.picked = true;
+    const upgrade = this.upgrades[index];
+
+    this.destroy();
+    this.onPick(upgrade);
+  }
+
+  private createText(
+    x: number,
+    y: number,
+    text: string,
+    style: { readonly fontSize: number; readonly color: string },
+    depth: number,
+  ): Phaser.GameObjects.Text {
+    const object = this.scene.add
+      .text(x, y, text, {
+        fontFamily: uiFont.stack,
+        fontSize: `${style.fontSize}px`,
+        color: style.color,
+      })
+      .setScrollFactor(0)
+      .setDepth(depth);
+
+    this.objects.push(object);
+
+    return object;
+  }
+
+  private createCard(upgrade: UpgradeDefinition, index: number, x: number, y: number): void {
+    const card = upgradeUi.card;
+    const rarityColor = palette[rarityPaletteKeys[upgrade.rarity]];
+    const wrapWidth = card.width - card.padding * 2;
+    const top = y - card.height / 2;
+    const background = this.scene.add
+      .rectangle(x, y, card.width, card.height, toColor(palette.panel), 0.98)
+      .setStrokeStyle(2, toColor(rarityColor))
+      .setScrollFactor(0)
+      .setDepth(CARD_DEPTH)
+      .setInteractive({ useHandCursor: true });
+
+    background.on('pointerover', () => background.setStrokeStyle(3, toColor(rarityColor)));
+    background.on('pointerout', () => background.setStrokeStyle(2, toColor(rarityColor)));
+    background.on('pointerdown', () => this.select(index));
+    this.objects.push(background);
+
+    this.createText(
+      x,
+      top + card.padding,
+      upgradeUi.rarityLabels[upgrade.rarity],
+      { fontSize: upgradeUi.sizes.rarity, color: rarityColor },
+      CARD_TEXT_DEPTH,
+    ).setOrigin(0.5, 0);
+
+    this.createText(
+      x,
+      top + card.padding + 28,
+      upgrade.name,
+      { fontSize: upgradeUi.sizes.name, color: palette.text },
+      CARD_TEXT_DEPTH,
+    )
+      .setOrigin(0.5, 0)
+      .setAlign('center')
+      .setWordWrapWidth(wrapWidth, true);
+
+    this.createText(
+      x,
+      top + card.padding + 112,
+      upgrade.description,
+      { fontSize: upgradeUi.sizes.body, color: palette.muted },
+      CARD_TEXT_DEPTH,
+    )
+      .setOrigin(0.5, 0)
+      .setAlign('center')
+      .setWordWrapWidth(wrapWidth, true)
+      .setLineSpacing(6);
+
+    this.createText(
+      x,
+      top + card.height - card.padding,
+      `[${index + 1}]`,
+      { fontSize: upgradeUi.sizes.name, color: palette.echo },
+      CARD_TEXT_DEPTH,
+    ).setOrigin(0.5, 1);
+  }
+}

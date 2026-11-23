@@ -3,19 +3,23 @@ import { enemyDefinitions, enemyRing } from '../data/enemies';
 import { gameUi } from '../data/game-ui';
 import { shardDrop } from '../data/loot';
 import { palette } from '../data/palette';
-import { playerConfig } from '../data/player';
+import { playerConfig, playerStats } from '../data/player';
 import { simConfig } from '../data/sim';
 import { uiFont } from '../data/typography';
+import type { UpgradeDefinition } from '../data/upgrades';
 import { weaponDefinitions } from '../data/weapons';
 import type { Entity } from '../sim/entity';
 import type { InputState } from '../sim/input';
 import type { PlayerState } from '../sim/player';
 import { createPlayer, isPlayerInvulnerable } from '../sim/player';
 import { createRoom } from '../sim/room';
+import { StatBlock } from '../sim/stat-block';
+import { applyUpgrade, createUpgradeChoice } from '../sim/upgrade';
 import { World } from '../sim/world';
 import { isDebugEnabled } from '../ui/debug-flag';
 import { DebugOverlay } from './DebugOverlay';
 import { Hud } from './Hud';
+import { UpgradeChoice } from './UpgradeChoice';
 
 const PROJECTILE_POOL_SIZE = 64;
 const SHARD_POOL_SIZE = 256;
@@ -48,6 +52,19 @@ interface ControlKeys {
 }
 
 /**
+ * Data carried into a restarted scene between rooms.
+ *
+ * The `StatBlock` is passed by reference instead of re-applying upgrade ids:
+ * it already holds every modifier and keeps the restart logic tiny.
+ */
+interface GameSceneData {
+  readonly stats?: StatBlock;
+  readonly hp?: number;
+  readonly shards?: number;
+  readonly roomIndex?: number;
+}
+
+/**
  * Combat scene: owns the simulation world and turns it into pictures.
  *
  * The scene never moves entities itself. Every frame it converts the keyboard
@@ -70,16 +87,18 @@ export class GameScene extends Phaser.Scene {
   private dashKey!: Phaser.Input.Keyboard.Key;
   private restartKey!: Phaser.Input.Keyboard.Key;
   private pendingDash = false;
-  private ended = false;
+  private phase: 'combat' | 'choice' | 'over' = 'combat';
+  private choice: UpgradeChoice | null = null;
 
   constructor() {
     super({ key: 'GameScene' });
   }
 
-  create(): void {
+  create(data: GameSceneData = {}): void {
     this.world = new World({ seed: simConfig.defaultRunSeed });
 
-    const player = createPlayer(this.world);
+    const stats = data.stats ?? new StatBlock(playerStats);
+    const player = createPlayer(this.world, { stats });
 
     if (player === null) {
       throw new Error('GameScene could not spawn the player');
@@ -87,8 +106,19 @@ export class GameScene extends Phaser.Scene {
 
     this.player = player;
     this.pendingDash = false;
-    this.ended = false;
-    createRoom(this.world, 0);
+    this.phase = 'combat';
+    this.choice = null;
+    this.world.shardsCollected = data.shards ?? 0;
+    createRoom(this.world, data.roomIndex ?? 0);
+
+    if (data.hp !== undefined) {
+      player.entity.hp = Math.min(player.entity.maxHp, Math.max(1, data.hp));
+    }
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.choice?.destroy();
+      this.choice = null;
+    });
 
     const camera = this.cameras.main;
     camera.setBackgroundColor(palette.bg);
@@ -116,8 +146,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   override update(time: number, delta: number): void {
-    if (this.ended) {
-      if (Phaser.Input.Keyboard.JustDown(this.restartKey)) {
+    if (this.phase !== 'combat') {
+      if (this.phase === 'over' && Phaser.Input.Keyboard.JustDown(this.restartKey)) {
         this.scene.restart();
       }
 
@@ -145,7 +175,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.player.alive) {
       this.showDeath();
     } else if (this.world.room?.status === 'won') {
-      this.showVictory();
+      this.showChoice();
     }
   }
 
@@ -268,12 +298,63 @@ export class GameScene extends Phaser.Scene {
     this.finish(gameUi.deathTitle, gameUi.deathHint, palette.danger, true);
   }
 
+  /**
+   * Freeze the room and offer the post-room upgrade choice.
+   *
+   * A missing room or an empty upgrade pool falls back to the milestone-1
+   * victory screen, so the scene never traps the player with no way forward.
+   */
+  private showChoice(): void {
+    const room = this.world.room;
+
+    if (room === null) {
+      this.showVictory();
+      return;
+    }
+
+    const upgrades = createUpgradeChoice(
+      this.world.seed,
+      room.roomIndex,
+      this.player.stats.get('luck'),
+    );
+
+    if (upgrades.length === 0) {
+      this.showVictory();
+      return;
+    }
+
+    this.phase = 'choice';
+    this.cameras.main.stopFollow();
+    this.choice = new UpgradeChoice(this, upgrades, (upgrade) => this.chooseUpgrade(upgrade));
+  }
+
+  /**
+   * Apply the picked upgrade and start the next room with the same build.
+   *
+   * This is a temporary room loop until task 2.9 adds the biome structure. The
+   * `StatBlock` itself travels through the restart, so upgrades stack exactly
+   * once and HP and shards survive the transition.
+   */
+  private chooseUpgrade(upgrade: UpgradeDefinition): void {
+    applyUpgrade(this.player, upgrade);
+
+    const roomIndex = (this.world.room?.roomIndex ?? 0) + 1;
+
+    this.choice = null;
+    this.scene.restart({
+      stats: this.player.stats,
+      hp: this.player.entity.hp,
+      shards: this.world.shardsCollected,
+      roomIndex,
+    });
+  }
+
   private showVictory(): void {
     this.finish(gameUi.victoryTitle, gameUi.victoryHint, palette.heal, false);
   }
 
   private finish(title: string, hint: string, color: string, hidePlayer: boolean): void {
-    this.ended = true;
+    this.phase = 'over';
 
     this.cameras.main.stopFollow();
 
