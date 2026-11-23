@@ -38,7 +38,7 @@ function statusEvent(targetId: number, tags: readonly ContentTag[] = []): Status
   return {
     type: 'onStatus',
     targetId,
-    status: 'burn',
+    status: 'burning',
     tags,
     sourceId: null,
     x: 0,

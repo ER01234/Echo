@@ -16,6 +16,7 @@ import { updateProjectiles } from './projectile';
 import { Rng } from './rng';
 import type { RoomState } from './room';
 import { updateRoom } from './room';
+import { updateStatuses } from './status';
 import { TriggerSystem } from './triggers';
 import type { TriggerEvent } from './triggers';
 import { updateWeapon } from './weapon';
@@ -267,6 +268,7 @@ export class World {
     }
 
     updateRoom(this);
+    updateStatuses(this);
     updateEnemies(this);
     updateWeapon(this);
     updateShards(this);

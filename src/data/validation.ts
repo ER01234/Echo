@@ -2,9 +2,12 @@ import { biomeDefinitions } from './biomes';
 import type { BiomeDefinition } from './biomes';
 import { enemyDefinitions, isEnemyRole } from './enemies';
 import type { EnemyDefinition } from './enemies';
+import { palette } from './palette';
 import { isRarity } from './rarity';
 import { integerStats, statKeys } from './stats';
 import type { StatKey, StatModifierKind, StatModifierSpec } from './stats';
+import { isStatusId, statusDefinitions } from './statuses';
+import type { StatusDefinition } from './statuses';
 import { isContentTag } from './tags';
 import { isUpgradeKind, upgradeDefinitions } from './upgrades';
 import type { UpgradeDefinition } from './upgrades';
@@ -30,6 +33,7 @@ export interface ContentIssue {
 }
 
 export interface ContentDatabase {
+  readonly statuses: Readonly<Record<string, StatusDefinition>>;
   readonly upgrades: Readonly<Record<string, UpgradeDefinition>>;
   readonly weapons: Readonly<Record<string, WeaponDefinition>>;
   readonly enemies: Readonly<Record<string, EnemyDefinition>>;
@@ -37,6 +41,7 @@ export interface ContentDatabase {
 }
 
 export const contentDatabase: ContentDatabase = {
+  statuses: statusDefinitions,
   upgrades: upgradeDefinitions,
   weapons: weaponDefinitions,
   enemies: enemyDefinitions,
@@ -186,6 +191,58 @@ function checkModifier(issues: ContentIssue[], path: string, modifier: StatModif
   }
 }
 
+function checkStatus(issues: ContentIssue[], path: string, status: StatusDefinition): void {
+  checkText(issues, `${path}.name`, status.name);
+
+  if (typeof status.color !== 'string' || !(status.color in palette)) {
+    issues.push({
+      path: `${path}.color`,
+      message: `unknown palette colour ${String(status.color)}`,
+    });
+  }
+
+  if (status.tag !== null && !isContentTag(status.tag)) {
+    issues.push({ path: `${path}.tag`, message: `unknown tag ${String(status.tag)}` });
+  }
+
+  checkNumber(issues, `${path}.duration`, status.duration, { min: 0 });
+  checkNumber(issues, `${path}.tickInterval`, status.tickInterval, { min: 0 });
+  checkNumber(issues, `${path}.tickDamage`, status.tickDamage, { min: 0 });
+  checkNumber(issues, `${path}.maxStacks`, status.maxStacks, { min: 1, integer: true });
+  checkNumber(issues, `${path}.speedMultiplier`, status.speedMultiplier, {
+    min: 0,
+    exclusiveMin: true,
+    max: 1,
+  });
+  checkNumber(issues, `${path}.chainRadius`, status.chainRadius, { min: 0 });
+  checkNumber(issues, `${path}.chainDamage`, status.chainDamage, { min: 0 });
+  checkNumber(issues, `${path}.maxChainTargets`, status.maxChainTargets, {
+    min: 0,
+    integer: true,
+  });
+
+  if (status.tickDamage > 0 && status.tickInterval <= 0) {
+    issues.push({
+      path: `${path}.tickInterval`,
+      message: 'must be > 0 when tickDamage is positive',
+    });
+  }
+
+  if (status.chainDamage > 0 && status.chainRadius <= 0) {
+    issues.push({
+      path: `${path}.chainRadius`,
+      message: 'must be > 0 when chainDamage is positive',
+    });
+  }
+
+  if (status.chainDamage > 0 && status.maxChainTargets <= 0) {
+    issues.push({
+      path: `${path}.maxChainTargets`,
+      message: 'must be > 0 when chainDamage is positive',
+    });
+  }
+}
+
 function checkUpgrade(issues: ContentIssue[], path: string, upgrade: UpgradeDefinition): void {
   checkText(issues, `${path}.name`, upgrade.name);
 
@@ -224,6 +281,13 @@ function checkWeapon(issues: ContentIssue[], path: string, weapon: WeaponDefinit
 
   if (!isContentTag(weapon.tag)) {
     issues.push({ path: `${path}.tag`, message: `unknown tag ${String(weapon.tag)}` });
+  }
+
+  if (weapon.onHitStatus !== undefined && !isStatusId(weapon.onHitStatus)) {
+    issues.push({
+      path: `${path}.onHitStatus`,
+      message: `unknown status ${String(weapon.onHitStatus)}`,
+    });
   }
 
   checkNumber(issues, `${path}.maxLevel`, weapon.maxLevel, { min: 1, max: 5, integer: true });
@@ -325,6 +389,11 @@ function checkBiome(
 export function findContentIssues(database: ContentDatabase = contentDatabase): ContentIssue[] {
   const issues: ContentIssue[] = [];
   const seenIds = new Map<string, string>();
+
+  for (const [key, status] of Object.entries(database.statuses)) {
+    checkIdentity(issues, seenIds, 'statuses', key, status.id);
+    checkStatus(issues, `statuses.${key}`, status);
+  }
 
   for (const [key, upgrade] of Object.entries(database.upgrades)) {
     checkIdentity(issues, seenIds, 'upgrades', key, upgrade.id);

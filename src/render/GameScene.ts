@@ -5,6 +5,7 @@ import { shardDrop } from '../data/loot';
 import { palette } from '../data/palette';
 import { playerConfig, playerStats } from '../data/player';
 import { simConfig } from '../data/sim';
+import { statusDefinitions } from '../data/statuses';
 import { uiFont } from '../data/typography';
 import type { UpgradeDefinition } from '../data/upgrades';
 import { weaponDefinitions } from '../data/weapons';
@@ -14,6 +15,7 @@ import type { PlayerState } from '../sim/player';
 import { createPlayer, isPlayerInvulnerable } from '../sim/player';
 import { createRoom } from '../sim/room';
 import { StatBlock } from '../sim/stat-block';
+import { dominantStatus } from '../sim/status';
 import { TagCounter } from '../sim/tags';
 import { applyUpgrade, createUpgradeChoice } from '../sim/upgrade';
 import { World } from '../sim/world';
@@ -81,6 +83,7 @@ export class GameScene extends Phaser.Scene {
   private playerRing!: Phaser.GameObjects.Arc;
   private playerCore!: Phaser.GameObjects.Arc;
   private enemyCircles: Phaser.GameObjects.Arc[] = [];
+  private statusRings: Phaser.GameObjects.Arc[] = [];
   private projectileCircles: Phaser.GameObjects.Arc[] = [];
   private shardCircles: Phaser.GameObjects.Arc[] = [];
   private hud!: Hud;
@@ -129,6 +132,7 @@ export class GameScene extends Phaser.Scene {
 
     this.drawArena();
     this.createEnemyPool();
+    this.createStatusPool();
     this.createProjectilePool();
     this.createShardPool();
 
@@ -170,6 +174,7 @@ export class GameScene extends Phaser.Scene {
     this.playerCore.setPosition(entity.x, entity.y);
 
     this.syncPool(this.enemyCircles, this.world.enemies);
+    this.syncStatuses();
     this.syncPool(this.projectileCircles, this.world.projectiles);
     this.syncPool(this.shardCircles, this.world.shards);
     this.hud.update(this.world);
@@ -225,6 +230,52 @@ export class GameScene extends Phaser.Scene {
         .setVisible(false);
 
       this.enemyCircles.push(circle);
+    }
+  }
+
+  /** One transparent ring per enemy slot, tinted by its dominant status. */
+  private createStatusPool(): void {
+    this.statusRings = [];
+
+    for (let i = 0; i < enemyRing.count; i += 1) {
+      const ring = this.add
+        .circle(0, 0, enemyDefinitions.crawler.radius + 4, 0, 0)
+        .setStrokeStyle(2, colors.shock)
+        .setDepth(6)
+        .setVisible(false);
+
+      this.statusRings.push(ring);
+    }
+  }
+
+  private syncStatuses(): void {
+    for (let i = 0; i < this.statusRings.length; i += 1) {
+      const ring = this.statusRings[i];
+
+      if (i >= this.world.enemies.length) {
+        if (ring.visible) {
+          ring.setVisible(false);
+        }
+
+        continue;
+      }
+
+      const enemy = this.world.enemies[i];
+      const status = dominantStatus(enemy.statuses);
+
+      if (status === null) {
+        if (ring.visible) {
+          ring.setVisible(false);
+        }
+
+        continue;
+      }
+
+      const color = Phaser.Display.Color.HexStringToColor(
+        palette[statusDefinitions[status].color],
+      ).color;
+
+      ring.setPosition(enemy.entity.x, enemy.entity.y).setStrokeStyle(2, color).setVisible(true);
     }
   }
 

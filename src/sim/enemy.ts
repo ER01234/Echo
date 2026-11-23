@@ -1,11 +1,13 @@
 import type { EnemyId } from '../data/enemies';
 import { enemyDefinitions, enemyRing } from '../data/enemies';
 import { playerConfig } from '../data/player';
+import { statusDefinitions } from '../data/statuses';
 import type { ContentTag } from '../data/tags';
 import type { Entity } from './entity';
 import { Team } from './entity';
 import { spawnShard } from './pickup';
 import { damagePlayer } from './player';
+import type { ActiveStatus } from './status';
 import type { World } from './world';
 
 export interface EnemyState {
@@ -13,9 +15,26 @@ export interface EnemyState {
   readonly kind: EnemyId;
   /** Chase speed in pixels per second; fixed per spawn from the definition. */
   readonly speed: number;
+  /** Active statuses, updated by `updateStatuses` once per fixed step. */
+  readonly statuses: ActiveStatus[];
 }
 
 const TWO_PI = Math.PI * 2;
+
+/** Strongest slow wins; statuses without a slow contribute no change. */
+function statusSpeedMultiplier(statuses: readonly ActiveStatus[]): number {
+  let multiplier = 1;
+
+  for (const status of statuses) {
+    const definition = statusDefinitions[status.id];
+
+    if (definition.speedMultiplier < multiplier) {
+      multiplier = definition.speedMultiplier;
+    }
+  }
+
+  return multiplier;
+}
 
 /**
  * Spawn one enemy and register it for the per-step chase update.
@@ -33,7 +52,7 @@ export function spawnEnemy(world: World, kind: EnemyId, x: number, y: number): E
     return null;
   }
 
-  const enemy: EnemyState = { entity, kind, speed: definition.speed };
+  const enemy: EnemyState = { entity, kind, speed: definition.speed, statuses: [] };
 
   world.enemies.push(enemy);
 
@@ -125,8 +144,10 @@ export function updateEnemies(world: World): void {
       continue;
     }
 
-    enemy.entity.vx = (dx / distance) * enemy.speed;
-    enemy.entity.vy = (dy / distance) * enemy.speed;
+    const speed = enemy.speed * statusSpeedMultiplier(enemy.statuses);
+
+    enemy.entity.vx = (dx / distance) * speed;
+    enemy.entity.vy = (dy / distance) * speed;
   }
 }
 

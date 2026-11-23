@@ -1,4 +1,5 @@
 import type { EnemyId } from '../data/enemies';
+import type { StatusId } from '../data/statuses';
 import type { ContentTag } from '../data/tags';
 import { damageEnemy } from './enemy';
 import { damagePlayer } from './player';
@@ -47,8 +48,8 @@ export interface KillEvent {
 export interface StatusEvent {
   readonly type: 'onStatus';
   readonly targetId: number;
-  /** Status id; the status vocabulary is added with task 2.4. */
-  readonly status: string;
+  /** Status id from the status vocabulary in task 2.4. */
+  readonly status: StatusId;
   readonly tags: readonly ContentTag[];
   readonly sourceId: number | null;
   readonly x: number;

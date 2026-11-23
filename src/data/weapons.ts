@@ -1,3 +1,4 @@
+import type { StatusId } from './statuses';
 import type { ContentTag } from './tags';
 
 /**
@@ -12,6 +13,8 @@ export interface WeaponDefinition {
   readonly name: string;
   /** Combat tag used by synergy and resonance rules. */
   readonly tag: ContentTag;
+  /** Status applied by a non-lethal hit, if the weapon has one. */
+  readonly onHitStatus?: StatusId;
   /** Maximum upgrade level; docs/02 fixes weapon levels at 1-5. */
   readonly maxLevel: number;
   /** Multiplier applied to the player's `damage` stat. */
@@ -31,6 +34,7 @@ export const weaponDefinitions = {
     id: 'sparkWand',
     name: 'Искровой жезл',
     tag: 'lightning',
+    onHitStatus: 'shock',
     maxLevel: 5,
     damageMultiplier: 1,
     projectileSpeed: 520,

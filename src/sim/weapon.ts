@@ -84,6 +84,7 @@ export function updateWeapon(world: World, weaponId: WeaponId = 'sparkWand'): vo
     lifetime: definition.projectileLifetime,
     pierce: player.stats.get('pierce'),
     tags: [definition.tag],
+    onHitStatus: definition.onHitStatus,
   });
 
   player.attackCooldownFor = 1 / Math.max(0.01, player.stats.get('attackSpeed'));

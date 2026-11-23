@@ -5,6 +5,8 @@ import { enemyDefinitions } from '../../src/data/enemies';
 import type { EnemyDefinition } from '../../src/data/enemies';
 import { upgradeDefinitions, upgradeModifiers } from '../../src/data/upgrades';
 import type { UpgradeDefinition } from '../../src/data/upgrades';
+import { statusDefinitions } from '../../src/data/statuses';
+import type { StatusDefinition } from '../../src/data/statuses';
 import { assertContentValid, contentDatabase, findContentIssues } from '../../src/data/validation';
 import type { ContentDatabase } from '../../src/data/validation';
 import { weaponDefinitions } from '../../src/data/weapons';
@@ -29,6 +31,22 @@ const passive: UpgradeDefinition = {
   description: 'Тестовое описание',
   modifiers: [{ stat: 'damage', kind: 'flat', value: 1 }],
 };
+
+const testStatus = {
+  ...statusDefinitions.burning,
+  id: 'testStatus',
+  name: 'Тестовый статус',
+} as unknown as StatusDefinition;
+
+function brokenStatus(
+  overrides: Partial<Record<keyof StatusDefinition, unknown>>,
+): StatusDefinition {
+  return { ...testStatus, ...overrides } as unknown as StatusDefinition;
+}
+
+function statusDatabase(status: StatusDefinition): ContentDatabase {
+  return databaseWith({ statuses: { ...statusDefinitions, testStatus: status } });
+}
 
 function brokenUpgrade(
   overrides: Partial<Record<keyof UpgradeDefinition, unknown>>,
@@ -88,10 +106,12 @@ function biomeDatabase(biome: BiomeDefinition): ContentDatabase {
 
 describe('content database', () => {
   it('registers every content category from its data module', () => {
+    expect(contentDatabase.statuses).toBe(statusDefinitions);
     expect(contentDatabase.upgrades).toBe(upgradeDefinitions);
     expect(contentDatabase.weapons).toBe(weaponDefinitions);
     expect(contentDatabase.enemies).toBe(enemyDefinitions);
     expect(contentDatabase.biomes).toBe(biomeDefinitions);
+    expect(Object.keys(contentDatabase.statuses).length).toBeGreaterThan(0);
     expect(Object.keys(contentDatabase.weapons).length).toBeGreaterThan(0);
     expect(Object.keys(contentDatabase.enemies).length).toBeGreaterThan(0);
     expect(Object.keys(contentDatabase.biomes).length).toBeGreaterThan(0);
@@ -123,6 +143,82 @@ describe('content database', () => {
 
     expect(() => assertContentValid(database)).toThrow(/upgrades\.testPassive\.name/);
   });
+});
+
+describe('status validation', () => {
+  it('accepts a well-formed status', () => {
+    expect(findContentIssues(statusDatabase(testStatus))).toEqual([]);
+  });
+
+  const brokenStatuses: ReadonlyArray<{
+    readonly name: string;
+    readonly status: StatusDefinition;
+    readonly path: string;
+    readonly message: string;
+  }> = [
+    {
+      name: 'a blank name',
+      status: brokenStatus({ name: ' ' }),
+      path: 'statuses.testStatus.name',
+      message: 'must be a non-empty string',
+    },
+    {
+      name: 'an unknown palette colour',
+      status: brokenStatus({ color: 'neon' }),
+      path: 'statuses.testStatus.color',
+      message: 'unknown palette colour neon',
+    },
+    {
+      name: 'a negative duration',
+      status: brokenStatus({ duration: -1 }),
+      path: 'statuses.testStatus.duration',
+      message: 'must be >= 0',
+    },
+    {
+      name: 'zero max stacks',
+      status: brokenStatus({ maxStacks: 0 }),
+      path: 'statuses.testStatus.maxStacks',
+      message: 'must be >= 1',
+    },
+    {
+      name: 'a zero speed multiplier',
+      status: brokenStatus({ speedMultiplier: 0 }),
+      path: 'statuses.testStatus.speedMultiplier',
+      message: 'must be > 0',
+    },
+    {
+      name: 'damage without a tick interval',
+      status: brokenStatus({ tickDamage: 2, tickInterval: 0 }),
+      path: 'statuses.testStatus.tickInterval',
+      message: 'must be > 0 when tickDamage is positive',
+    },
+    {
+      name: 'a chain without a radius',
+      status: brokenStatus({ chainDamage: 3, chainRadius: 0 }),
+      path: 'statuses.testStatus.chainRadius',
+      message: 'must be > 0 when chainDamage is positive',
+    },
+    {
+      name: 'a chain without targets',
+      status: brokenStatus({ chainDamage: 3, maxChainTargets: 0 }),
+      path: 'statuses.testStatus.maxChainTargets',
+      message: 'must be > 0 when chainDamage is positive',
+    },
+    {
+      name: 'an unknown tag',
+      status: brokenStatus({ tag: 'ice' }),
+      path: 'statuses.testStatus.tag',
+      message: 'unknown tag ice',
+    },
+  ];
+
+  for (const testCase of brokenStatuses) {
+    it(`rejects ${testCase.name}`, () => {
+      const issues = issuesOf(statusDatabase(testCase.status));
+
+      expect(issues).toContain(`${testCase.path}: ${testCase.message}`);
+    });
+  }
 });
 
 describe('upgrade validation', () => {
@@ -264,6 +360,12 @@ describe('weapon validation', () => {
       weapon: brokenWeapon({ tag: 'ice' }),
       path: 'weapons.testWand.tag',
       message: 'unknown tag ice',
+    },
+    {
+      name: 'an unknown on-hit status',
+      weapon: brokenWeapon({ onHitStatus: 'freeze' }),
+      path: 'weapons.testWand.onHitStatus',
+      message: 'unknown status freeze',
     },
     {
       name: 'a zero max level',

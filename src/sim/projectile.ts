@@ -1,7 +1,9 @@
+import type { StatusId } from '../data/statuses';
 import type { ContentTag } from '../data/tags';
 import type { Entity } from './entity';
 import { Team } from './entity';
 import { damageEnemy } from './enemy';
+import { applyStatusOnHit } from './status';
 import type { World } from './world';
 
 /** An in-flight projectile owned by the player. */
@@ -10,6 +12,8 @@ export interface ProjectileState {
   readonly damage: number;
   /** Tags of the weapon that fired it, copied into hit events. */
   readonly tags: readonly ContentTag[];
+  /** Status applied by a non-lethal hit, if the weapon has one. */
+  readonly onHitStatus?: StatusId;
   /** Seconds left before the projectile disappears. */
   lifeLeft: number;
   /** Extra enemies this projectile may still hit before it disappears. */
@@ -29,6 +33,8 @@ export interface SpawnProjectileOptions {
   pierce: number;
   /** Weapon tags, forwarded to `onHit` and `onKill`. */
   tags?: readonly ContentTag[];
+  /** Status applied on hit, forwarded to the status system. */
+  onHitStatus?: StatusId;
 }
 
 /**
@@ -75,6 +81,7 @@ export function spawnProjectile(
     entity,
     damage: options.damage,
     tags: options.tags ? [...options.tags] : [],
+    onHitStatus: options.onHitStatus,
     lifeLeft: options.lifetime,
     pierceLeft: options.pierce,
   };
@@ -152,6 +159,17 @@ export function updateProjectiles(world: World): void {
           tags: projectile.tags,
           x: targetX,
           y: targetY,
+        });
+      }
+
+      if (projectile.onHitStatus !== undefined) {
+        applyStatusOnHit(world, {
+          targetId,
+          statusId: projectile.onHitStatus,
+          x: targetX,
+          y: targetY,
+          sourceId: projectile.entity.id,
+          tags: projectile.tags,
         });
       }
 
