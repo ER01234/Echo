@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { SceneKey, sceneOrder } from '../../src/data/scenes';
+
+describe('sceneOrder', () => {
+  it('registers every declared scene key', () => {
+    const declared = Object.values(SceneKey);
+
+    expect(sceneOrder).toHaveLength(declared.length);
+    for (const key of declared) {
+      expect(sceneOrder).toContain(key);
+    }
+  });
+
+  it('contains no duplicates', () => {
+    expect(new Set(sceneOrder).size).toBe(sceneOrder.length);
+  });
+
+  it('starts with the boot scene', () => {
+    expect(sceneOrder[0]).toBe(SceneKey.Boot);
+  });
+
+  it('leaves the game scene after boot', () => {
+    expect(sceneOrder.indexOf(SceneKey.Boot)).toBeLessThan(sceneOrder.indexOf(SceneKey.Game));
+  });
+
+  it('declares unique non-empty keys', () => {
+    const values = Object.values(SceneKey);
+
+    expect(new Set(values).size).toBe(values.length);
+    for (const value of values) {
+      expect(value.trim()).toBe(value);
+      expect(value.length).toBeGreaterThan(0);
+    }
+  });
+});

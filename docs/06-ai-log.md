@@ -23,6 +23,7 @@
 | 2026-11-23 | Подготовка | Анализ ТЗ, план, документация | Прочитал и согласовал идею «Echo» | Выбрал жанр roguelite и механику Эхо |
 | 2026-11-23 | 0.1 | Каркас: Vite 7 + TS 5.9 + Phaser 3.90.0, ESLint 9 flat, Prettier, Vitest, пустая сцена | `npm.cmd run test/lint/build` — exit 0; `dev` открыт в headless Chrome, скриншот, в консоли только `Phaser v3.90.0 (WebGL \| Web Audio)` | Агент упёрся в конфликт `@eslint/js@10` с ESLint 9 — я потребовал зафиксировать ESLint 9; версию Phaser держим точной |
 | 2026-11-23 | 0.3 | Workflow деплоя на GitHub Pages, пуш репозитория `ER01234/Echo` | Run 45165948078 — все шаги success; `https://er01234.github.io/Echo/` — HTTP 200, скриншот, в консоли нет ошибок | Две остановки: токену не хватало scope `workflow` (добавил), а `GITHUB_TOKEN` не может создать сайт Pages — включил Pages в настройках вручную |
+| 2026-11-23 | 0.4 | `BootScene` с экраном «Нажмите, чтобы начать»: старт по клику и любой клавише, `audio-unlock` без Phaser, ключи сцен и тексты в `src/data`, тесты | `test` 18/18, `lint`, `build`, `format:check` — exit 0. Chrome 157: headless — скриншоты boot-экрана и `GameScene` после клика, лог `[boot] audio is running`; headed с `--autoplay-policy=document-user-activation-required` — `resumed: true` (контекст был `suspended`); Enter в headless — тоже старт и `resumed: true`; JS-исключений нет, только сетевой 404 `favicon.ico`. Firefox не проверен — не установлен | Русский язык подсказки и вынос текстов/ключей в `src/data` — моё решение; при ошибке разблокировки игра всё равно стартует (без звука) |
 
 ## Мои ключевые решения (дизайн)
 
@@ -33,4 +34,6 @@
 
 - 0.3: агент понадеялся на `enablement: true` у `actions/configure-pages`, но `GITHUB_TOKEN` не имеет права создавать сайт Pages — шаг упал с `Resource not accessible by integration`. Пришлось один раз включить Pages вручную.
 - 0.1: в `npm install` агент сразу взял `@eslint/js` последней версии, что конфликтует с ESLint 9; исправлено фиксацией мажора.
+- 0.4: TypeScript сохранял сужение `context.state` после `await`, из-за чего `tsc` падал на «непересекающемся» сравнении с `'running'`; пришлось явно перечитывать состояние контекста после `resume()`.
+- 0.4: первый замер клавиатуры через CDP оказался гоночным — клавиша ушла до готовности новой страницы (а headed-окно со смещением за экран было `visibilityState: hidden`). Агент сначала решил, что Enter не работает, хотя код был в порядке; чистый прогон в headless это опроверг.
 - TODO
