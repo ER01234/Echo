@@ -1,0 +1,363 @@
+import { biomeDefinitions } from './biomes';
+import type { BiomeDefinition } from './biomes';
+import { enemyDefinitions, isEnemyRole } from './enemies';
+import type { EnemyDefinition } from './enemies';
+import { isRarity } from './rarity';
+import { integerStats, statKeys } from './stats';
+import type { StatKey, StatModifierKind, StatModifierSpec } from './stats';
+import { isContentTag } from './tags';
+import { isUpgradeKind, upgradeDefinitions } from './upgrades';
+import type { UpgradeDefinition } from './upgrades';
+import { weaponDefinitions } from './weapons';
+import type { WeaponDefinition } from './weapons';
+
+/**
+ * Semantic validation for the content database.
+ *
+ * TypeScript already guarantees the shape of the registries at compile time.
+ * This module catches the mistakes the compiler cannot see: a definition whose
+ * id disagrees with its registry key, a duplicate id shared by two categories
+ * (ids double as `StatBlock` sources), a biome pointing at an unknown enemy, a
+ * negative radius, or a modifier that `StatBlock` would reject at runtime.
+ *
+ * Everything is pure: no Phaser, no DOM, no RNG. `findContentIssues()` collects
+ * every problem so a data test reports all of them at once; `assertContentValid()`
+ * turns them into a thrown error for boot-time or tooling checks.
+ */
+export interface ContentIssue {
+  readonly path: string;
+  readonly message: string;
+}
+
+export interface ContentDatabase {
+  readonly upgrades: Readonly<Record<string, UpgradeDefinition>>;
+  readonly weapons: Readonly<Record<string, WeaponDefinition>>;
+  readonly enemies: Readonly<Record<string, EnemyDefinition>>;
+  readonly biomes: Readonly<Record<string, BiomeDefinition>>;
+}
+
+export const contentDatabase: ContentDatabase = {
+  upgrades: upgradeDefinitions,
+  weapons: weaponDefinitions,
+  enemies: enemyDefinitions,
+  biomes: biomeDefinitions,
+};
+
+const modifierKinds: readonly StatModifierKind[] = ['flat', 'addPct', 'mult'];
+
+interface NumberRule {
+  readonly min?: number;
+  readonly max?: number;
+  /** When true the lower bound itself is rejected. */
+  readonly exclusiveMin?: boolean;
+  readonly integer?: boolean;
+}
+
+function isStatKey(value: unknown): value is StatKey {
+  return typeof value === 'string' && (statKeys as readonly string[]).includes(value);
+}
+
+function isModifierKind(value: unknown): value is StatModifierKind {
+  return typeof value === 'string' && (modifierKinds as readonly string[]).includes(value);
+}
+
+function checkText(issues: ContentIssue[], path: string, value: unknown): void {
+  if (typeof value !== 'string' || value.trim() === '') {
+    issues.push({ path, message: 'must be a non-empty string' });
+  }
+}
+
+function checkNumber(issues: ContentIssue[], path: string, value: unknown, rule: NumberRule): void {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    issues.push({ path, message: `must be a finite number, got ${String(value)}` });
+    return;
+  }
+
+  if (rule.min !== undefined) {
+    const belowBound = rule.exclusiveMin === true ? value <= rule.min : value < rule.min;
+
+    if (belowBound) {
+      const comparator = rule.exclusiveMin === true ? '>' : '>=';
+      issues.push({ path, message: `must be ${comparator} ${rule.min}, got ${value}` });
+    }
+  }
+
+  if (rule.max !== undefined && value > rule.max) {
+    issues.push({ path, message: `must be <= ${rule.max}, got ${value}` });
+  }
+
+  if (rule.integer === true && !Number.isInteger(value)) {
+    issues.push({ path, message: `must be an integer, got ${value}` });
+  }
+}
+
+/**
+ * Check that a registry entry's id is present, matches its key and is unique
+ * across the whole database. Returns nothing: a missing id cannot be checked
+ * further, and the caller still validates the rest of the definition.
+ */
+function checkIdentity(
+  issues: ContentIssue[],
+  seenIds: Map<string, string>,
+  category: string,
+  key: string,
+  id: unknown,
+): void {
+  const path = `${category}.${key}.id`;
+
+  if (typeof id !== 'string' || id.trim() === '') {
+    issues.push({ path, message: 'must be a non-empty string' });
+    return;
+  }
+
+  if (id !== key) {
+    issues.push({ path, message: `must match the registry key "${key}"` });
+  }
+
+  const owner = seenIds.get(id);
+
+  if (owner !== undefined) {
+    issues.push({ path, message: `id "${id}" is already used in ${owner}` });
+    return;
+  }
+
+  seenIds.set(id, category);
+}
+
+function checkTags(issues: ContentIssue[], path: string, tags: unknown): void {
+  if (!Array.isArray(tags)) {
+    issues.push({ path, message: 'must be an array of tags' });
+    return;
+  }
+
+  const seen = new Set<string>();
+  const list: readonly unknown[] = tags;
+
+  list.forEach((tag, index) => {
+    const itemPath = `${path}[${index}]`;
+
+    if (!isContentTag(tag)) {
+      issues.push({ path: itemPath, message: `unknown tag ${String(tag)}` });
+      return;
+    }
+
+    if (seen.has(tag)) {
+      issues.push({ path: itemPath, message: `duplicate tag "${tag}"` });
+      return;
+    }
+
+    seen.add(tag);
+  });
+}
+
+function checkModifier(issues: ContentIssue[], path: string, modifier: StatModifierSpec): void {
+  if (!isStatKey(modifier.stat)) {
+    issues.push({ path: `${path}.stat`, message: `unknown stat ${String(modifier.stat)}` });
+    return;
+  }
+
+  if (!isModifierKind(modifier.kind)) {
+    issues.push({
+      path: `${path}.kind`,
+      message: `unknown modifier kind ${String(modifier.kind)}`,
+    });
+    return;
+  }
+
+  if (!Number.isFinite(modifier.value)) {
+    issues.push({ path: `${path}.value`, message: 'must be a finite number' });
+    return;
+  }
+
+  if (modifier.kind === 'mult' && modifier.value <= 0) {
+    issues.push({ path: `${path}.value`, message: 'multiplier must be > 0' });
+  }
+
+  if (modifier.kind === 'addPct' && modifier.value <= -1) {
+    issues.push({ path: `${path}.value`, message: 'addPct must be > -1' });
+  }
+
+  if (
+    modifier.kind === 'flat' &&
+    integerStats.includes(modifier.stat) &&
+    !Number.isInteger(modifier.value)
+  ) {
+    issues.push({ path: `${path}.value`, message: `flat ${modifier.stat} must be an integer` });
+  }
+}
+
+function checkUpgrade(issues: ContentIssue[], path: string, upgrade: UpgradeDefinition): void {
+  checkText(issues, `${path}.name`, upgrade.name);
+
+  if (!isUpgradeKind(upgrade.kind)) {
+    issues.push({ path: `${path}.kind`, message: `unknown upgrade kind ${String(upgrade.kind)}` });
+  }
+
+  if (!isRarity(upgrade.rarity)) {
+    issues.push({ path: `${path}.rarity`, message: `unknown rarity ${String(upgrade.rarity)}` });
+  }
+
+  checkTags(issues, `${path}.tags`, upgrade.tags);
+  checkText(issues, `${path}.description`, upgrade.description);
+
+  if (!Array.isArray(upgrade.modifiers)) {
+    issues.push({ path: `${path}.modifiers`, message: 'must be an array' });
+    return;
+  }
+
+  const modifiers: readonly unknown[] = upgrade.modifiers;
+
+  modifiers.forEach((modifier, index) => {
+    const itemPath = `${path}.modifiers[${index}]`;
+
+    if (modifier === null || typeof modifier !== 'object') {
+      issues.push({ path: itemPath, message: 'must be an object' });
+      return;
+    }
+
+    checkModifier(issues, itemPath, modifier as StatModifierSpec);
+  });
+}
+
+function checkWeapon(issues: ContentIssue[], path: string, weapon: WeaponDefinition): void {
+  checkText(issues, `${path}.name`, weapon.name);
+
+  if (!isContentTag(weapon.tag)) {
+    issues.push({ path: `${path}.tag`, message: `unknown tag ${String(weapon.tag)}` });
+  }
+
+  checkNumber(issues, `${path}.maxLevel`, weapon.maxLevel, { min: 1, max: 5, integer: true });
+  checkNumber(issues, `${path}.damageMultiplier`, weapon.damageMultiplier, { min: 0 });
+  checkNumber(issues, `${path}.projectileSpeed`, weapon.projectileSpeed, {
+    min: 0,
+    exclusiveMin: true,
+  });
+  checkNumber(issues, `${path}.projectileRadius`, weapon.projectileRadius, {
+    min: 0,
+    exclusiveMin: true,
+  });
+  checkNumber(issues, `${path}.projectileLifetime`, weapon.projectileLifetime, {
+    min: 0,
+    exclusiveMin: true,
+  });
+  checkNumber(issues, `${path}.aimRange`, weapon.aimRange, { min: 0, exclusiveMin: true });
+}
+
+function checkEnemy(issues: ContentIssue[], path: string, enemy: EnemyDefinition): void {
+  checkText(issues, `${path}.name`, enemy.name);
+
+  if (!isEnemyRole(enemy.role)) {
+    issues.push({ path: `${path}.role`, message: `unknown enemy role ${String(enemy.role)}` });
+  }
+
+  checkNumber(issues, `${path}.hp`, enemy.hp, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.speed`, enemy.speed, { min: 0 });
+  checkNumber(issues, `${path}.radius`, enemy.radius, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.contactDamage`, enemy.contactDamage, { min: 0 });
+}
+
+function checkBiome(
+  issues: ContentIssue[],
+  path: string,
+  biome: BiomeDefinition,
+  enemies: Readonly<Record<string, EnemyDefinition>>,
+): void {
+  checkText(issues, `${path}.name`, biome.name);
+  checkText(issues, `${path}.theme`, biome.theme);
+
+  if (!Array.isArray(biome.enemyIds)) {
+    issues.push({ path: `${path}.enemyIds`, message: 'must be an array of enemy ids' });
+  } else {
+    const enemyIds: readonly unknown[] = biome.enemyIds;
+
+    if (enemyIds.length === 0) {
+      issues.push({ path: `${path}.enemyIds`, message: 'must list at least one enemy' });
+    }
+
+    const seen = new Set<string>();
+
+    enemyIds.forEach((enemyId, index) => {
+      const itemPath = `${path}.enemyIds[${index}]`;
+
+      if (typeof enemyId !== 'string' || enemyId.trim() === '') {
+        issues.push({ path: itemPath, message: 'must be a non-empty enemy id' });
+        return;
+      }
+
+      if (seen.has(enemyId)) {
+        issues.push({ path: itemPath, message: `duplicate enemy "${enemyId}"` });
+        return;
+      }
+
+      seen.add(enemyId);
+
+      if (enemies[enemyId] === undefined) {
+        issues.push({ path: itemPath, message: `unknown enemy "${enemyId}"` });
+      }
+    });
+  }
+
+  if (biome.bossId === null) {
+    return;
+  }
+
+  if (typeof biome.bossId !== 'string' || biome.bossId.trim() === '') {
+    issues.push({ path: `${path}.bossId`, message: 'must be null or a non-empty enemy id' });
+    return;
+  }
+
+  const boss = enemies[biome.bossId];
+
+  if (boss === undefined) {
+    issues.push({ path: `${path}.bossId`, message: `unknown boss "${biome.bossId}"` });
+    return;
+  }
+
+  if (boss.role !== 'boss') {
+    issues.push({
+      path: `${path}.bossId`,
+      message: `enemy "${biome.bossId}" must have role "boss"`,
+    });
+  }
+}
+
+/** Collect every semantic problem in the content database (empty array = valid). */
+export function findContentIssues(database: ContentDatabase = contentDatabase): ContentIssue[] {
+  const issues: ContentIssue[] = [];
+  const seenIds = new Map<string, string>();
+
+  for (const [key, upgrade] of Object.entries(database.upgrades)) {
+    checkIdentity(issues, seenIds, 'upgrades', key, upgrade.id);
+    checkUpgrade(issues, `upgrades.${key}`, upgrade);
+  }
+
+  for (const [key, weapon] of Object.entries(database.weapons)) {
+    checkIdentity(issues, seenIds, 'weapons', key, weapon.id);
+    checkWeapon(issues, `weapons.${key}`, weapon);
+  }
+
+  for (const [key, enemy] of Object.entries(database.enemies)) {
+    checkIdentity(issues, seenIds, 'enemies', key, enemy.id);
+    checkEnemy(issues, `enemies.${key}`, enemy);
+  }
+
+  for (const [key, biome] of Object.entries(database.biomes)) {
+    checkIdentity(issues, seenIds, 'biomes', key, biome.id);
+    checkBiome(issues, `biomes.${key}`, biome, database.enemies);
+  }
+
+  return issues;
+}
+
+/** Throw with every validation problem; use in tests, tooling or boot checks. */
+export function assertContentValid(database: ContentDatabase = contentDatabase): void {
+  const issues = findContentIssues(database);
+
+  if (issues.length === 0) {
+    return;
+  }
+
+  const details = issues.map((issue) => `- ${issue.path}: ${issue.message}`).join('\n');
+
+  throw new Error(`Content database has ${issues.length} issue(s):\n${details}`);
+}

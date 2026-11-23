@@ -26,15 +26,25 @@ export type StatKey = (typeof statKeys)[number];
 export type StatModifierKind = 'flat' | 'addPct' | 'mult';
 
 /**
- * One stat change from an upgrade, mutation, meta node or status.
+ * A stat change as authored in content data, before it has an owner.
+ *
+ * Data files omit `source` because the registry entry that owns the modifier
+ * supplies it when the upgrade is applied (see `upgradeModifiers`), so an
+ * upgrade id never has to be repeated in every modifier.
+ */
+export interface StatModifierSpec {
+  readonly stat: StatKey;
+  readonly kind: StatModifierKind;
+  readonly value: number;
+}
+
+/**
+ * One applied stat change from an upgrade, mutation, meta node or status.
  *
  * `source` identifies the origin (upgrade id, weapon id, ...) so the whole
  * contribution can be removed when its source goes away.
  */
-export interface StatModifier {
-  readonly stat: StatKey;
-  readonly kind: StatModifierKind;
-  readonly value: number;
+export interface StatModifier extends StatModifierSpec {
   readonly source: string;
 }
 

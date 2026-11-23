@@ -1,3 +1,5 @@
+import type { ContentTag } from './tags';
+
 /**
  * Weapon definitions.
  *
@@ -8,6 +10,10 @@
 export interface WeaponDefinition {
   readonly id: string;
   readonly name: string;
+  /** Combat tag used by synergy and resonance rules. */
+  readonly tag: ContentTag;
+  /** Maximum upgrade level; docs/02 fixes weapon levels at 1-5. */
+  readonly maxLevel: number;
   /** Multiplier applied to the player's `damage` stat. */
   readonly damageMultiplier: number;
   /** Projectile speed in pixels per second. */
@@ -24,6 +30,8 @@ export const weaponDefinitions = {
   sparkWand: {
     id: 'sparkWand',
     name: 'Искровой жезл',
+    tag: 'lightning',
+    maxLevel: 5,
     damageMultiplier: 1,
     projectileSpeed: 520,
     projectileRadius: 5,
