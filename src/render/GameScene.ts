@@ -14,6 +14,7 @@ import type { PlayerState } from '../sim/player';
 import { createPlayer, isPlayerInvulnerable } from '../sim/player';
 import { createRoom } from '../sim/room';
 import { StatBlock } from '../sim/stat-block';
+import { TagCounter } from '../sim/tags';
 import { applyUpgrade, createUpgradeChoice } from '../sim/upgrade';
 import { World } from '../sim/world';
 import { isDebugEnabled } from '../ui/debug-flag';
@@ -59,6 +60,7 @@ interface ControlKeys {
  */
 interface GameSceneData {
   readonly stats?: StatBlock;
+  readonly tags?: TagCounter;
   readonly hp?: number;
   readonly shards?: number;
   readonly roomIndex?: number;
@@ -98,7 +100,8 @@ export class GameScene extends Phaser.Scene {
     this.world = new World({ seed: simConfig.defaultRunSeed });
 
     const stats = data.stats ?? new StatBlock(playerStats);
-    const player = createPlayer(this.world, { stats });
+    const tags = data.tags ?? new TagCounter([weaponDefinitions.sparkWand.tag]);
+    const player = createPlayer(this.world, { stats, tags });
 
     if (player === null) {
       throw new Error('GameScene could not spawn the player');
@@ -343,6 +346,7 @@ export class GameScene extends Phaser.Scene {
     this.choice = null;
     this.scene.restart({
       stats: this.player.stats,
+      tags: this.player.tags,
       hp: this.player.entity.hp,
       shards: this.world.shardsCollected,
       roomIndex,

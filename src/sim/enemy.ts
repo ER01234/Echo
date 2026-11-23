@@ -1,6 +1,7 @@
 import type { EnemyId } from '../data/enemies';
 import { enemyDefinitions, enemyRing } from '../data/enemies';
 import { playerConfig } from '../data/player';
+import type { ContentTag } from '../data/tags';
 import type { Entity } from './entity';
 import { Team } from './entity';
 import { spawnShard } from './pickup';
@@ -172,14 +173,26 @@ export function updateEnemyContacts(world: World): void {
   }
 }
 
+export interface DamageEnemyOptions {
+  /** Entity that dealt the damage, if any; copied into the kill event. */
+  readonly sourceId?: number | null;
+  /** Tags of the damage source, copied into the kill event. */
+  readonly tags?: readonly ContentTag[];
+}
+
 /**
  * Apply damage to an enemy entity.
  *
  * Returns the damage actually taken (0 when the target is dead or not an enemy
- * of this world). A lethal hit despawns the enemy and drops one shard at its
- * position.
+ * of this world). A lethal hit despawns the enemy, drops one shard and emits
+ * `onKill` with a primitive snapshot, so triggers never touch a recycled body.
  */
-export function damageEnemy(world: World, entity: Entity, amount: number): number {
+export function damageEnemy(
+  world: World,
+  entity: Entity,
+  amount: number,
+  options: DamageEnemyOptions = {},
+): number {
   if (!Number.isFinite(amount) || amount < 0) {
     throw new Error(`damageEnemy needs a finite non-negative amount, got ${amount}`);
   }
@@ -199,11 +212,23 @@ export function damageEnemy(world: World, entity: Entity, amount: number): numbe
 
   entity.hp = after;
 
-  if (after === 0) {
+  if (after === 0 && before > 0) {
     const { x, y } = entity;
+    const enemyId = entity.id;
+    const kind = enemy.kind;
 
     despawnEnemy(world, enemy);
     spawnShard(world, x, y);
+    world.emit({
+      type: 'onKill',
+      enemyId,
+      kind,
+      amount: before - after,
+      tags: options.tags ?? [],
+      sourceId: options.sourceId ?? null,
+      x,
+      y,
+    });
   }
 
   return before - after;

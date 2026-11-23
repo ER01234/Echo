@@ -30,6 +30,8 @@ describe('sim layer purity', () => {
       'rng.ts',
       'room.ts',
       'stat-block.ts',
+      'tags.ts',
+      'triggers.ts',
       'upgrade.ts',
       'weapon.ts',
       'world.ts',

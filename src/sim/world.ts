@@ -16,6 +16,8 @@ import { updateProjectiles } from './projectile';
 import { Rng } from './rng';
 import type { RoomState } from './room';
 import { updateRoom } from './room';
+import { TriggerSystem } from './triggers';
+import type { TriggerEvent } from './triggers';
 import { updateWeapon } from './weapon';
 
 export { Team } from './entity';
@@ -88,6 +90,8 @@ export class World {
   readonly seed: number;
   readonly rng: Rng;
   readonly grid: SpatialGrid;
+  /** Tag-driven event subscriptions owned by this world. */
+  readonly triggers = new TriggerSystem();
   readonly arenaWidth: number;
   readonly arenaHeight: number;
   readonly fixedStep: number;
@@ -218,6 +222,11 @@ export class World {
   /** Look up a live entity by the id stored in the spatial grid. */
   getEntity(id: number): Entity | undefined {
     return this.entitiesById.get(id);
+  }
+
+  /** Dispatch a trigger event to every matching subscription. */
+  emit(event: TriggerEvent): void {
+    this.triggers.emit(this, event);
   }
 
   /** Return a body to the pool. Returns false when it was already inactive. */

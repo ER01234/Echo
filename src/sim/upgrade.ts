@@ -143,11 +143,13 @@ export function createUpgradeChoice(
  * Stat changes are read lazily by `StatBlock`, but HP is mirrored on the entity
  * for collisions and the HUD. A max-HP increase also heals by the same amount,
  * so taking a health upgrade never leaves the player at a worse health ratio.
+ * The upgrade tags are added to the player's counter for the future resonance.
  */
 export function applyUpgrade(player: PlayerState, upgrade: UpgradeDefinition): void {
   const beforeMaxHp = player.stats.get('maxHp');
 
   player.stats.addModifiers(upgradeModifiers(upgrade));
+  player.tags.add(upgrade.tags);
 
   const afterMaxHp = player.stats.get('maxHp');
   player.entity.maxHp = afterMaxHp;

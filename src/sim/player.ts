@@ -3,6 +3,7 @@ import type { Entity } from './entity';
 import { Team } from './entity';
 import type { InputState } from './input';
 import { StatBlock } from './stat-block';
+import { TagCounter } from './tags';
 import type { World } from './world';
 
 /** Below this a timer counts as elapsed; kills float residue after many steps. */
@@ -12,6 +13,8 @@ export interface PlayerState {
   readonly world: World;
   readonly entity: Entity;
   readonly stats: StatBlock;
+  /** Tags contributed by the current build (weapon and picked upgrades). */
+  readonly tags: TagCounter;
   alive: boolean;
   /** Seconds of invulnerability left. */
   invulnerableFor: number;
@@ -33,6 +36,8 @@ export interface CreatePlayerOptions {
   x?: number;
   y?: number;
   stats?: StatBlock;
+  /** Existing counter to extend; a fresh empty counter is used by default. */
+  tags?: TagCounter;
 }
 
 interface MoveIntent {
@@ -95,6 +100,7 @@ export function createPlayer(world: World, options: CreatePlayerOptions = {}): P
     world,
     entity,
     stats,
+    tags: options.tags ?? new TagCounter(),
     alive: true,
     invulnerableFor: 0,
     dashCooldownFor: 0,
@@ -172,6 +178,15 @@ export function updatePlayer(player: PlayerState, input: InputState, dt: number)
     player.dashY = dirY;
     entity.vx = dirX * playerConfig.dashSpeed;
     entity.vy = dirY * playerConfig.dashSpeed;
+    player.world.emit({
+      type: 'onDash',
+      playerId: entity.id,
+      dirX,
+      dirY,
+      // A dash itself has no elemental identity; handlers read build tags from
+      // `world.player.tags` when they need them.
+      tags: [],
+    });
     return;
   }
 

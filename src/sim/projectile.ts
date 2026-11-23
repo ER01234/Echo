@@ -1,3 +1,4 @@
+import type { ContentTag } from '../data/tags';
 import type { Entity } from './entity';
 import { Team } from './entity';
 import { damageEnemy } from './enemy';
@@ -7,6 +8,8 @@ import type { World } from './world';
 export interface ProjectileState {
   readonly entity: Entity;
   readonly damage: number;
+  /** Tags of the weapon that fired it, copied into hit events. */
+  readonly tags: readonly ContentTag[];
   /** Seconds left before the projectile disappears. */
   lifeLeft: number;
   /** Extra enemies this projectile may still hit before it disappears. */
@@ -24,6 +27,8 @@ export interface SpawnProjectileOptions {
   lifetime: number;
   /** Extra targets after the first hit (the `pierce` stat). */
   pierce: number;
+  /** Weapon tags, forwarded to `onHit` and `onKill`. */
+  tags?: readonly ContentTag[];
 }
 
 /**
@@ -69,6 +74,7 @@ export function spawnProjectile(
   const projectile: ProjectileState = {
     entity,
     damage: options.damage,
+    tags: options.tags ? [...options.tags] : [],
     lifeLeft: options.lifetime,
     pierceLeft: options.pierce,
   };
@@ -127,7 +133,27 @@ export function updateProjectiles(world: World): void {
         continue;
       }
 
-      damageEnemy(world, target, projectile.damage);
+      // Snapshot before damage: a lethal hit recycles this pool slot, and an
+      // on-kill trigger may spawn a new body into it before we emit `onHit`.
+      const targetId = target.id;
+      const targetX = target.x;
+      const targetY = target.y;
+      const dealt = damageEnemy(world, target, projectile.damage, {
+        sourceId: projectile.entity.id,
+        tags: projectile.tags,
+      });
+
+      if (dealt > 0) {
+        world.emit({
+          type: 'onHit',
+          sourceId: projectile.entity.id,
+          targetId,
+          amount: dealt,
+          tags: projectile.tags,
+          x: targetX,
+          y: targetY,
+        });
+      }
 
       if (piercesLeft > 0) {
         piercesLeft -= 1;
