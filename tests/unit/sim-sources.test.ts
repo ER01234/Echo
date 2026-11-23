@@ -18,7 +18,13 @@ const forbiddenPatterns: ReadonlyArray<{ pattern: RegExp; reason: string }> = [
 
 describe('sim layer purity', () => {
   it('ships exactly the expected pure modules', () => {
-    expect([...simSources].sort()).toEqual(['grid.ts', 'rng.ts', 'world.ts']);
+    expect([...simSources].sort()).toEqual([
+      'damage.ts',
+      'grid.ts',
+      'rng.ts',
+      'stat-block.ts',
+      'world.ts',
+    ]);
   });
 
   it('never depends on Phaser, the clock, the DOM, storage or the network', () => {
