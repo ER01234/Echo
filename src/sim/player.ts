@@ -17,6 +17,8 @@ export interface PlayerState {
   invulnerableFor: number;
   /** Seconds until the dash is ready again. */
   dashCooldownFor: number;
+  /** Seconds until the weapon may fire again. */
+  attackCooldownFor: number;
   /** Seconds of the dash burst left; 0 when not dashing. */
   dashTimeLeft: number;
   /** Normalised last non-zero movement direction, used by dash while idle. */
@@ -96,6 +98,7 @@ export function createPlayer(world: World, options: CreatePlayerOptions = {}): P
     alive: true,
     invulnerableFor: 0,
     dashCooldownFor: 0,
+    attackCooldownFor: 0,
     dashTimeLeft: 0,
     facingX: 1,
     facingY: 0,

@@ -24,9 +24,12 @@ describe('sim layer purity', () => {
       'entity.ts',
       'grid.ts',
       'input.ts',
+      'pickup.ts',
       'player.ts',
+      'projectile.ts',
       'rng.ts',
       'stat-block.ts',
+      'weapon.ts',
       'world.ts',
     ]);
   });

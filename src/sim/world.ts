@@ -6,9 +6,13 @@ import { Team } from './entity';
 import { SpatialGrid } from './grid';
 import type { InputState } from './input';
 import { noInput } from './input';
+import type { ShardState } from './pickup';
 import type { PlayerState } from './player';
 import { updatePlayer } from './player';
+import type { ProjectileState } from './projectile';
+import { updateProjectiles } from './projectile';
 import { Rng } from './rng';
+import { updateWeapon } from './weapon';
 
 export { Team } from './entity';
 export type { Entity, EntityKind, SpawnableKind } from './entity';
@@ -93,6 +97,12 @@ export class World {
   /** Live enemies in spawn order; mirrors active enemy entities. */
   readonly enemies: EnemyState[] = [];
 
+  /** In-flight player projectiles. */
+  readonly projectiles: ProjectileState[] = [];
+
+  /** Shards dropped by dead enemies; collection arrives in task 1.6. */
+  readonly shards: ShardState[] = [];
+
   /** Completed fixed steps since the world was created. */
   tick = 0;
   /** Simulated time in seconds: exactly `tick * fixedStep`. */
@@ -100,6 +110,7 @@ export class World {
 
   private readonly freeSlots: number[] = [];
   private readonly slotOf = new WeakMap<Entity, number>();
+  private readonly entitiesById = new Map<number, Entity>();
   private nextEntityId = 1;
   private activeEntityCount = 0;
   private accumulatorSeconds = 0;
@@ -176,8 +187,14 @@ export class World {
 
     this.nextEntityId += 1;
     this.activeEntityCount += 1;
+    this.entitiesById.set(entity.id, entity);
 
     return entity;
+  }
+
+  /** Look up a live entity by the id stored in the spatial grid. */
+  getEntity(id: number): Entity | undefined {
+    return this.entitiesById.get(id);
   }
 
   /** Return a body to the pool. Returns false when it was already inactive. */
@@ -194,12 +211,19 @@ export class World {
 
     entity.active = false;
     this.activeEntityCount -= 1;
+    this.entitiesById.delete(entity.id);
     this.freeSlots.push(slot);
 
     return true;
   }
 
-  /** Advance exactly one fixed step: player, enemies, bodies, then the grid. */
+  /**
+   * Advance exactly one fixed step.
+   *
+   * Order matters: controllers set velocities, bodies move, the spatial grid is
+   * rebuilt from the new positions, and only then do projectiles resolve hits
+   * against that fresh grid.
+   */
   step(input: InputState = noInput): void {
     this.tick += 1;
     this.time = this.tick * this.fixedStep;
@@ -211,9 +235,11 @@ export class World {
     }
 
     updateEnemies(this);
+    updateWeapon(this);
 
     this.integrateBodies();
     this.rebuildGrid();
+    updateProjectiles(this);
   }
 
   /**

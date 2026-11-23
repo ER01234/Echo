@@ -1,15 +1,21 @@
 import Phaser from 'phaser';
 import { enemyDefinitions, enemyRing } from '../data/enemies';
 import { gameUi } from '../data/game-ui';
+import { shardDrop } from '../data/loot';
 import { palette } from '../data/palette';
 import { playerConfig } from '../data/player';
 import { simConfig } from '../data/sim';
 import { uiFont } from '../data/typography';
+import { weaponDefinitions } from '../data/weapons';
+import type { Entity } from '../sim/entity';
 import { spawnEnemyRing } from '../sim/enemy';
 import type { InputState } from '../sim/input';
 import type { PlayerState } from '../sim/player';
 import { createPlayer, isPlayerInvulnerable } from '../sim/player';
 import { World } from '../sim/world';
+
+const PROJECTILE_POOL_SIZE = 64;
+const SHARD_POOL_SIZE = 256;
 
 const colors = {
   echo: Phaser.Display.Color.HexStringToColor(palette.echo).color,
@@ -17,6 +23,7 @@ const colors = {
   line: Phaser.Display.Color.HexStringToColor(palette.line).color,
   shock: Phaser.Display.Color.HexStringToColor(palette.shock).color,
   steel: Phaser.Display.Color.HexStringToColor(palette.steel).color,
+  shard: Phaser.Display.Color.HexStringToColor(palette.shard).color,
 };
 
 const DEATH_TITLE_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
@@ -53,6 +60,8 @@ export class GameScene extends Phaser.Scene {
   private playerRing!: Phaser.GameObjects.Arc;
   private playerCore!: Phaser.GameObjects.Arc;
   private enemyCircles: Phaser.GameObjects.Arc[] = [];
+  private projectileCircles: Phaser.GameObjects.Arc[] = [];
+  private shardCircles: Phaser.GameObjects.Arc[] = [];
   private keys!: ControlKeys;
   private dashKey!: Phaser.Input.Keyboard.Key;
   private restartKey!: Phaser.Input.Keyboard.Key;
@@ -82,6 +91,8 @@ export class GameScene extends Phaser.Scene {
 
     this.drawArena();
     this.createEnemyPool();
+    this.createProjectilePool();
+    this.createShardPool();
     spawnEnemyRing(this.world, 'crawler', enemyRing.count);
 
     this.playerRing = this.add
@@ -118,7 +129,10 @@ export class GameScene extends Phaser.Scene {
 
     this.playerRing.setPosition(entity.x, entity.y).setStrokeStyle(3, ringColor);
     this.playerCore.setPosition(entity.x, entity.y);
-    this.syncEnemyCircles();
+
+    this.syncPool(this.enemyCircles, this.world.enemies);
+    this.syncPool(this.projectileCircles, this.world.projectiles);
+    this.syncPool(this.shardCircles, this.world.shards);
 
     if (!this.player.alive) {
       this.showDeath();
@@ -171,13 +185,40 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private syncEnemyCircles(): void {
-    const enemies = this.world.enemies;
+  private createProjectilePool(): void {
+    this.projectileCircles = [];
 
-    for (let i = 0; i < this.enemyCircles.length; i += 1) {
-      const circle = this.enemyCircles[i];
+    for (let i = 0; i < PROJECTILE_POOL_SIZE; i += 1) {
+      const circle = this.add
+        .circle(0, 0, weaponDefinitions.sparkWand.projectileRadius, colors.shock, 1)
+        .setDepth(7)
+        .setVisible(false);
 
-      if (i >= enemies.length) {
+      this.projectileCircles.push(circle);
+    }
+  }
+
+  private createShardPool(): void {
+    this.shardCircles = [];
+
+    for (let i = 0; i < SHARD_POOL_SIZE; i += 1) {
+      const circle = this.add
+        .circle(0, 0, shardDrop.radius, colors.shard, 0.95)
+        .setDepth(4)
+        .setVisible(false);
+
+      this.shardCircles.push(circle);
+    }
+  }
+
+  private syncPool(
+    circles: Phaser.GameObjects.Arc[],
+    items: readonly { readonly entity: Entity }[],
+  ): void {
+    for (let i = 0; i < circles.length; i += 1) {
+      const circle = circles[i];
+
+      if (i >= items.length) {
         if (circle.visible) {
           circle.setVisible(false);
         }
@@ -185,13 +226,13 @@ export class GameScene extends Phaser.Scene {
         continue;
       }
 
-      const enemy = enemies[i];
+      const item = items[i];
 
       if (!circle.visible) {
         circle.setVisible(true);
       }
 
-      circle.setPosition(enemy.entity.x, enemy.entity.y);
+      circle.setPosition(item.entity.x, item.entity.y);
     }
   }
 

@@ -1,0 +1,147 @@
+import type { Entity } from './entity';
+import { Team } from './entity';
+import { damageEnemy } from './enemy';
+import type { World } from './world';
+
+/** An in-flight projectile owned by the player. */
+export interface ProjectileState {
+  readonly entity: Entity;
+  readonly damage: number;
+  /** Seconds left before the projectile disappears. */
+  lifeLeft: number;
+  /** Extra enemies this projectile may still hit before it disappears. */
+  pierceLeft: number;
+}
+
+export interface SpawnProjectileOptions {
+  x: number;
+  y: number;
+  dirX: number;
+  dirY: number;
+  speed: number;
+  radius: number;
+  damage: number;
+  lifetime: number;
+  /** Extra targets after the first hit (the `pierce` stat). */
+  pierce: number;
+}
+
+/**
+ * Spawn a projectile moving along `(dirX, dirY)`.
+ *
+ * Returns `null` when the entity pool is exhausted. Invalid tuning values throw,
+ * because they are programmer errors rather than runtime conditions.
+ */
+export function spawnProjectile(
+  world: World,
+  options: SpawnProjectileOptions,
+): ProjectileState | null {
+  const length = Math.hypot(options.dirX, options.dirY);
+
+  if (length === 0) {
+    throw new Error('spawnProjectile needs a non-zero direction');
+  }
+
+  if (!(options.speed > 0) || !(options.lifetime > 0) || options.radius < 0) {
+    throw new Error('spawnProjectile needs positive speed and lifetime, non-negative radius');
+  }
+
+  if (!Number.isFinite(options.damage) || options.damage < 0) {
+    throw new Error(`spawnProjectile needs finite non-negative damage, got ${options.damage}`);
+  }
+
+  if (!Number.isInteger(options.pierce) || options.pierce < 0) {
+    throw new Error(`spawnProjectile needs a non-negative integer pierce, got ${options.pierce}`);
+  }
+
+  const entity = world.spawn('projectile', options.x, options.y, {
+    team: Team.Player,
+    hp: 1,
+    radius: options.radius,
+    vx: (options.dirX / length) * options.speed,
+    vy: (options.dirY / length) * options.speed,
+  });
+
+  if (entity === null) {
+    return null;
+  }
+
+  const projectile: ProjectileState = {
+    entity,
+    damage: options.damage,
+    lifeLeft: options.lifetime,
+    pierceLeft: options.pierce,
+  };
+
+  world.projectiles.push(projectile);
+
+  return projectile;
+}
+
+/** Remove a projectile from the world and the active list. */
+export function despawnProjectile(world: World, projectile: ProjectileState): boolean {
+  const index = world.projectiles.indexOf(projectile);
+
+  if (index >= 0) {
+    world.projectiles.splice(index, 1);
+  }
+
+  return world.despawn(projectile.entity);
+}
+
+/**
+ * Age projectiles and resolve their hits against the spatial grid.
+ *
+ * Runs after bodies have moved and the grid has been rebuilt, so collisions use
+ * the same positions the renderer will show. Hits are applied in grid order,
+ * which keeps multi-pierce results deterministic.
+ */
+export function updateProjectiles(world: World): void {
+  for (let i = world.projectiles.length - 1; i >= 0; i -= 1) {
+    const projectile = world.projectiles[i];
+
+    if (!projectile.entity.active) {
+      world.projectiles.splice(i, 1);
+      continue;
+    }
+
+    projectile.lifeLeft -= world.fixedStep;
+
+    if (projectile.lifeLeft <= 0) {
+      despawnProjectile(world, projectile);
+      continue;
+    }
+
+    const hitIds = world.grid.queryCircle(
+      projectile.entity.x,
+      projectile.entity.y,
+      projectile.entity.radius,
+    );
+    let piercesLeft = projectile.pierceLeft;
+    let consumed = false;
+
+    for (const id of hitIds) {
+      const target = world.getEntity(id);
+
+      if (!target || !target.active || target.kind !== 'enemy') {
+        continue;
+      }
+
+      damageEnemy(world, target, projectile.damage);
+
+      if (piercesLeft > 0) {
+        piercesLeft -= 1;
+        continue;
+      }
+
+      consumed = true;
+      break;
+    }
+
+    if (consumed) {
+      despawnProjectile(world, projectile);
+    } else {
+      projectile.pierceLeft = piercesLeft;
+    }
+  }
+}

@@ -2,6 +2,7 @@ import type { EnemyId } from '../data/enemies';
 import { enemyDefinitions, enemyRing } from '../data/enemies';
 import type { Entity } from './entity';
 import { Team } from './entity';
+import { spawnShard } from './pickup';
 import type { World } from './world';
 
 export interface EnemyState {
@@ -124,6 +125,43 @@ export function updateEnemies(world: World): void {
     enemy.entity.vx = (dx / distance) * enemy.speed;
     enemy.entity.vy = (dy / distance) * enemy.speed;
   }
+}
+
+/**
+ * Apply damage to an enemy entity.
+ *
+ * Returns the damage actually taken (0 when the target is dead or not an enemy
+ * of this world). A lethal hit despawns the enemy and drops one shard at its
+ * position.
+ */
+export function damageEnemy(world: World, entity: Entity, amount: number): number {
+  if (!Number.isFinite(amount) || amount < 0) {
+    throw new Error(`damageEnemy needs a finite non-negative amount, got ${amount}`);
+  }
+
+  if (!entity.active) {
+    return 0;
+  }
+
+  const enemy = world.enemies.find((candidate) => candidate.entity === entity);
+
+  if (enemy === undefined) {
+    return 0;
+  }
+
+  const before = entity.hp;
+  const after = Math.max(0, before - amount);
+
+  entity.hp = after;
+
+  if (after === 0) {
+    const { x, y } = entity;
+
+    despawnEnemy(world, enemy);
+    spawnShard(world, x, y);
+  }
+
+  return before - after;
 }
 
 /** Remove an enemy from the world and from the chase list. */
