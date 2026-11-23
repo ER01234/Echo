@@ -10,10 +10,12 @@ export interface EnemyDefinition {
   readonly hp: number;
   readonly speed: number;
   readonly radius: number;
+  /** Contact damage dealt to the player when the bodies overlap. */
+  readonly contactDamage: number;
 }
 
 export const enemyDefinitions = {
-  crawler: { id: 'crawler', name: 'Ползун', hp: 10, speed: 90, radius: 12 },
+  crawler: { id: 'crawler', name: 'Ползун', hp: 10, speed: 90, radius: 12, contactDamage: 5 },
 } as const satisfies Record<string, EnemyDefinition>;
 
 export type EnemyId = keyof typeof enemyDefinitions;

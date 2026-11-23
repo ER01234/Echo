@@ -1,7 +1,7 @@
 import { roomConfig } from '../data/room';
 import { simConfig } from '../data/sim';
 import type { EnemyState } from './enemy';
-import { updateEnemies } from './enemy';
+import { updateEnemies, updateEnemyContacts } from './enemy';
 import type { Entity, SpawnableKind } from './entity';
 import { Team } from './entity';
 import { SpatialGrid } from './grid';
@@ -14,6 +14,8 @@ import { updatePlayer } from './player';
 import type { ProjectileState } from './projectile';
 import { updateProjectiles } from './projectile';
 import { Rng } from './rng';
+import type { RoomState } from './room';
+import { updateRoom } from './room';
 import { updateWeapon } from './weapon';
 
 export { Team } from './entity';
@@ -83,6 +85,7 @@ function clampAxis(value: number, radius: number, size: number): number {
  * queries later in the tick.
  */
 export class World {
+  readonly seed: number;
   readonly rng: Rng;
   readonly grid: SpatialGrid;
   readonly arenaWidth: number;
@@ -95,6 +98,9 @@ export class World {
 
   /** Player controller attached to this world; `null` until one is created. */
   player: PlayerState | null = null;
+
+  /** Room being played; `null` for bare simulation tests. */
+  room: RoomState | null = null;
 
   /** Live enemies in spawn order; mirrors active enemy entities. */
   readonly enemies: EnemyState[] = [];
@@ -110,6 +116,12 @@ export class World {
 
   /** Seconds left in the current room; 0 once the timer has expired. */
   get roomTimeLeft(): number {
+    const room = this.room;
+
+    if (room !== null) {
+      return Math.max(0, room.plan.durationSeconds - room.elapsed);
+    }
+
     return Math.max(0, roomConfig.durationSeconds - this.time);
   }
 
@@ -138,6 +150,7 @@ export class World {
     }
 
     this.rng = new Rng(seed);
+    this.seed = seed >>> 0;
     this.arenaWidth = arenaWidth;
     this.arenaHeight = arenaHeight;
     this.fixedStep = simConfig.fixedStep;
@@ -244,6 +257,7 @@ export class World {
       updatePlayer(player, input, this.fixedStep);
     }
 
+    updateRoom(this);
     updateEnemies(this);
     updateWeapon(this);
     updateShards(this);
@@ -251,6 +265,7 @@ export class World {
     this.integrateBodies();
     this.rebuildGrid();
     updateProjectiles(this);
+    updateEnemyContacts(this);
   }
 
   /**

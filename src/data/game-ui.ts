@@ -6,6 +6,8 @@
 export const gameUi = {
   deathTitle: 'ЭХО ПОГИБЛО',
   deathHint: 'R — начать заново',
+  victoryTitle: 'КОМНАТА ПРОЙДЕНА',
+  victoryHint: 'R — начать заново',
 } as const;
 
 export type GameUi = typeof gameUi;

@@ -8,10 +8,10 @@ import { simConfig } from '../data/sim';
 import { uiFont } from '../data/typography';
 import { weaponDefinitions } from '../data/weapons';
 import type { Entity } from '../sim/entity';
-import { spawnEnemyRing } from '../sim/enemy';
 import type { InputState } from '../sim/input';
 import type { PlayerState } from '../sim/player';
 import { createPlayer, isPlayerInvulnerable } from '../sim/player';
+import { createRoom } from '../sim/room';
 import { World } from '../sim/world';
 import { Hud } from './Hud';
 
@@ -30,7 +30,6 @@ const colors = {
 const DEATH_TITLE_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
   fontFamily: uiFont.stack,
   fontSize: `${uiFont.sizes.prompt}px`,
-  color: palette.danger,
 };
 
 const DEATH_HINT_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
@@ -68,7 +67,7 @@ export class GameScene extends Phaser.Scene {
   private dashKey!: Phaser.Input.Keyboard.Key;
   private restartKey!: Phaser.Input.Keyboard.Key;
   private pendingDash = false;
-  private deathShown = false;
+  private ended = false;
 
   constructor() {
     super({ key: 'GameScene' });
@@ -85,7 +84,8 @@ export class GameScene extends Phaser.Scene {
 
     this.player = player;
     this.pendingDash = false;
-    this.deathShown = false;
+    this.ended = false;
+    createRoom(this.world, 0);
 
     const camera = this.cameras.main;
     camera.setBackgroundColor(palette.bg);
@@ -95,7 +95,6 @@ export class GameScene extends Phaser.Scene {
     this.createEnemyPool();
     this.createProjectilePool();
     this.createShardPool();
-    spawnEnemyRing(this.world, 'crawler', enemyRing.count);
 
     this.playerRing = this.add
       .circle(player.entity.x, player.entity.y, playerConfig.radius, colors.echo, 0.18)
@@ -113,7 +112,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
-    if (this.deathShown) {
+    if (this.ended) {
       if (Phaser.Input.Keyboard.JustDown(this.restartKey)) {
         this.scene.restart();
       }
@@ -140,6 +139,8 @@ export class GameScene extends Phaser.Scene {
 
     if (!this.player.alive) {
       this.showDeath();
+    } else if (this.world.room?.status === 'won') {
+      this.showVictory();
     }
   }
 
@@ -259,23 +260,34 @@ export class GameScene extends Phaser.Scene {
   }
 
   private showDeath(): void {
-    this.deathShown = true;
+    this.finish(gameUi.deathTitle, gameUi.deathHint, palette.danger, true);
+  }
+
+  private showVictory(): void {
+    this.finish(gameUi.victoryTitle, gameUi.victoryHint, palette.heal, false);
+  }
+
+  private finish(title: string, hint: string, color: string, hidePlayer: boolean): void {
+    this.ended = true;
 
     this.cameras.main.stopFollow();
-    this.playerRing.setVisible(false);
-    this.playerCore.setVisible(false);
+
+    if (hidePlayer) {
+      this.playerRing.setVisible(false);
+      this.playerCore.setVisible(false);
+    }
 
     const centerX = this.scale.width / 2;
     const centerY = this.scale.height / 2;
 
     this.add
-      .text(centerX, centerY - 24, gameUi.deathTitle, DEATH_TITLE_STYLE)
+      .text(centerX, centerY - 24, title, { ...DEATH_TITLE_STYLE, color })
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(100);
 
     this.add
-      .text(centerX, centerY + 28, gameUi.deathHint, DEATH_HINT_STYLE)
+      .text(centerX, centerY + 28, hint, DEATH_HINT_STYLE)
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(100);

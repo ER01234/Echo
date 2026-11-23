@@ -37,6 +37,8 @@ export const playerConfig = {
   dashSpeed: 900,
   /** Invulnerability window that starts with the dash, seconds. */
   invulnerableTime: 0.2,
+  /** Grace period after taking contact damage, seconds. */
+  contactInvulnerability: 0.9,
 } as const;
 
 export type PlayerConfig = typeof playerConfig;

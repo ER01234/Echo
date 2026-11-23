@@ -1,0 +1,197 @@
+import { describe, expect, it } from 'vitest';
+import { playerStats } from '../../src/data/player';
+import { roomConfig } from '../../src/data/room';
+import { simConfig } from '../../src/data/sim';
+import { createPlayer, damagePlayer } from '../../src/sim/player';
+import { spawnEnemyRing } from '../../src/sim/enemy';
+import { createRoom, generateWave } from '../../src/sim/room';
+import { World } from '../../src/sim/world';
+
+const DT = simConfig.fixedStep;
+
+function makeWorld(seed = 42): World {
+  return new World({ seed });
+}
+
+function stepSeconds(world: World, seconds: number): void {
+  const steps = Math.round(seconds / DT);
+
+  for (let i = 0; i < steps; i += 1) {
+    world.step();
+  }
+}
+
+describe('generateWave', () => {
+  it('builds the configured number of waves on the arena ring', () => {
+    const plan = generateWave(0, 42);
+
+    expect(plan.durationSeconds).toBe(roomConfig.durationSeconds);
+    expect(plan.maxAlive).toBe(roomConfig.maxAlive);
+    expect(plan.spawns).toHaveLength(8);
+    expect(plan.spawns.every((wave) => wave.kind === 'crawler')).toBe(true);
+    expect(plan.spawns.every((wave) => wave.count > 0)).toBe(true);
+  });
+
+  it('schedules waves in ascending order inside the room duration', () => {
+    const plan = generateWave(0, 42);
+    let previous = -1;
+
+    for (const wave of plan.spawns) {
+      expect(wave.at).toBeGreaterThan(previous);
+      expect(wave.at).toBeGreaterThanOrEqual(0);
+      expect(wave.at).toBeLessThan(plan.durationSeconds);
+      previous = wave.at;
+    }
+  });
+
+  it('grows wave sizes', () => {
+    const plan = generateWave(0, 42);
+
+    for (let i = 1; i < plan.spawns.length; i += 1) {
+      expect(plan.spawns[i].count).toBeGreaterThan(plan.spawns[i - 1].count);
+    }
+  });
+
+  it('is reproducible for the same seed and room', () => {
+    expect(generateWave(0, 42)).toEqual(generateWave(0, 42));
+  });
+
+  it('changes with the seed and room index', () => {
+    expect(generateWave(0, 42)).not.toEqual(generateWave(0, 43));
+    expect(generateWave(0, 42)).not.toEqual(generateWave(1, 42));
+  });
+
+  it('rejects an invalid room index', () => {
+    expect(() => generateWave(-1, 42)).toThrow(/room index/i);
+    expect(() => generateWave(1.5, 42)).toThrow(/room index/i);
+  });
+});
+
+describe('room lifecycle', () => {
+  it('attaches a fresh active room to the world', () => {
+    const world = makeWorld();
+
+    expect(world.room).toBeNull();
+
+    const room = createRoom(world, 0);
+
+    expect(world.room).toBe(room);
+    expect(room.status).toBe('active');
+    expect(room.elapsed).toBe(0);
+    expect(room.nextSpawn).toBe(0);
+    expect(world.roomTimeLeft).toBe(roomConfig.durationSeconds);
+  });
+
+  it('allows only one room per world', () => {
+    const world = makeWorld();
+    createRoom(world);
+
+    expect(() => createRoom(world)).toThrow(/already has a room/);
+  });
+
+  it('does not spawn before the first wave', () => {
+    const world = makeWorld();
+    createRoom(world);
+
+    stepSeconds(world, 0.2);
+
+    expect(world.enemies).toHaveLength(0);
+  });
+
+  it('spawns the first wave after its delay', () => {
+    const world = makeWorld();
+    const room = createRoom(world);
+
+    stepSeconds(world, 1);
+
+    expect(world.enemies).toHaveLength(room.plan.spawns[0].count);
+  });
+
+  it('spawns every wave over the room duration', () => {
+    const world = makeWorld();
+    const room = createRoom(world);
+    const expected = room.plan.spawns.reduce((total, wave) => total + wave.count, 0);
+
+    stepSeconds(world, roomConfig.durationSeconds);
+
+    expect(world.enemies).toHaveLength(expected);
+    expect(room.nextSpawn).toBe(room.plan.spawns.length);
+  });
+
+  it('wins when the timer runs out', () => {
+    const world = makeWorld();
+    const room = createRoom(world);
+
+    stepSeconds(world, roomConfig.durationSeconds - 1);
+    expect(room.status).toBe('active');
+
+    stepSeconds(world, 1);
+
+    expect(room.status).toBe('won');
+    expect(world.roomTimeLeft).toBe(0);
+  });
+
+  it('loses when the player dies, and stops the clock', () => {
+    const world = makeWorld();
+    const player = createPlayer(world);
+
+    if (player === null) {
+      throw new Error('expected a player');
+    }
+
+    const room = createRoom(world);
+    damagePlayer(player, playerStats.maxHp);
+    world.step();
+
+    expect(room.status).toBe('lost');
+
+    const elapsed = room.elapsed;
+    world.step();
+
+    expect(room.elapsed).toBe(elapsed);
+  });
+
+  it('does not exceed maxAlive enemies on the field', () => {
+    const world = makeWorld();
+    const room = createRoom(world);
+    spawnEnemyRing(world, 'crawler', room.plan.maxAlive);
+
+    expect(world.enemies).toHaveLength(room.plan.maxAlive);
+
+    stepSeconds(world, 1);
+
+    expect(world.enemies).toHaveLength(room.plan.maxAlive);
+    expect(room.nextSpawn).toBeGreaterThanOrEqual(1);
+  });
+
+  it('keeps the timer of a room that starts later', () => {
+    const world = makeWorld();
+    stepSeconds(world, 2);
+    createRoom(world);
+
+    expect(world.roomTimeLeft).toBe(roomConfig.durationSeconds);
+
+    stepSeconds(world, 1);
+
+    expect(world.roomTimeLeft).toBeCloseTo(roomConfig.durationSeconds - 1, 9);
+  });
+
+  it('is deterministic for the same seed', () => {
+    const run = (seed: number): string => {
+      const world = makeWorld(seed);
+      createRoom(world);
+      stepSeconds(world, 12);
+
+      return JSON.stringify({
+        enemies: world.enemies.map((enemy) => [
+          enemy.entity.x.toFixed(9),
+          enemy.entity.y.toFixed(9),
+        ]),
+        rng: world.rng.getState(),
+      });
+    };
+
+    expect(run(9)).toBe(run(9));
+    expect(run(9)).not.toBe(run(10));
+  });
+});

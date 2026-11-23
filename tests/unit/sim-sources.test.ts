@@ -28,6 +28,7 @@ describe('sim layer purity', () => {
       'player.ts',
       'projectile.ts',
       'rng.ts',
+      'room.ts',
       'stat-block.ts',
       'weapon.ts',
       'world.ts',

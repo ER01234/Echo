@@ -1,8 +1,10 @@
 import type { EnemyId } from '../data/enemies';
 import { enemyDefinitions, enemyRing } from '../data/enemies';
+import { playerConfig } from '../data/player';
 import type { Entity } from './entity';
 import { Team } from './entity';
 import { spawnShard } from './pickup';
+import { damagePlayer } from './player';
 import type { World } from './world';
 
 export interface EnemyState {
@@ -124,6 +126,49 @@ export function updateEnemies(world: World): void {
 
     enemy.entity.vx = (dx / distance) * enemy.speed;
     enemy.entity.vy = (dy / distance) * enemy.speed;
+  }
+}
+
+/**
+ * Apply contact damage from any enemy overlapping the player.
+ *
+ * A hit starts the player's contact invulnerability window, so a whole crowd
+ * cannot drain the health bar in one step: only the first touching enemy in
+ * list order deals damage. Enemies killed by projectiles earlier in the same
+ * step are already inactive and cannot hit.
+ */
+export function updateEnemyContacts(world: World): void {
+  const player = world.player;
+
+  if (player === null || !player.alive || player.invulnerableFor > 0) {
+    return;
+  }
+
+  const playerX = player.entity.x;
+  const playerY = player.entity.y;
+
+  for (const enemy of world.enemies) {
+    if (!enemy.entity.active) {
+      continue;
+    }
+
+    const dx = enemy.entity.x - playerX;
+    const dy = enemy.entity.y - playerY;
+    const reach = player.entity.radius + enemy.entity.radius;
+
+    if (dx * dx + dy * dy > reach * reach) {
+      continue;
+    }
+
+    const dealt = damagePlayer(player, enemyDefinitions[enemy.kind].contactDamage);
+
+    if (dealt > 0) {
+      player.invulnerableFor = Math.max(
+        player.invulnerableFor,
+        playerConfig.contactInvulnerability,
+      );
+      return;
+    }
   }
 }
 
