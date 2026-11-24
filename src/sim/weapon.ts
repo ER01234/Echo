@@ -190,7 +190,22 @@ function updateOrbitWeapon(world: World, player: PlayerState, weapon: EquippedWe
   const roll = rollDamage(player.stats, world.rng, definition.damageMultiplier);
 
   for (const target of targets) {
-    damageEnemy(world, target.entity, roll.amount, { tags: [definition.tag] });
+    const targetId = target.entity.id;
+    const targetX = target.entity.x;
+    const targetY = target.entity.y;
+    const dealt = damageEnemy(world, target.entity, roll.amount, { tags: [definition.tag] });
+
+    if (dealt > 0) {
+      world.emit({
+        type: 'onHit',
+        sourceId: player.entity.id,
+        targetId,
+        amount: dealt,
+        tags: [definition.tag],
+        x: targetX,
+        y: targetY,
+      });
+    }
   }
 
   weapon.cooldown = spec.hitInterval;

@@ -36,6 +36,7 @@ describe('sim layer purity', () => {
       'stat-block.ts',
       'status.ts',
       'summon.ts',
+      'synergy.ts',
       'tags.ts',
       'triggers.ts',
       'upgrade.ts',

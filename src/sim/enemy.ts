@@ -237,6 +237,7 @@ export function damageEnemy(
     const { x, y } = entity;
     const enemyId = entity.id;
     const kind = enemy.kind;
+    const statuses = enemy.statuses.map((status) => status.id);
 
     despawnEnemy(world, enemy);
     spawnShard(world, x, y);
@@ -247,6 +248,7 @@ export function damageEnemy(
       amount: before - after,
       tags: options.tags ?? [],
       sourceId: options.sourceId ?? null,
+      statuses,
       x,
       y,
     });

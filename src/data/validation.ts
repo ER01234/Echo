@@ -8,6 +8,8 @@ import { integerStats, statKeys } from './stats';
 import type { StatKey, StatModifierKind, StatModifierSpec } from './stats';
 import { isStatusId, statusDefinitions } from './statuses';
 import type { StatusDefinition } from './statuses';
+import { isSynergyTrigger, synergyDefinitions } from './synergies';
+import type { SynergyDefinition } from './synergies';
 import { isContentTag } from './tags';
 import { isUpgradeKind, upgradeDefinitions } from './upgrades';
 import type { UpgradeDefinition } from './upgrades';
@@ -41,6 +43,7 @@ export interface ContentIssue {
 
 export interface ContentDatabase {
   readonly statuses: Readonly<Record<string, StatusDefinition>>;
+  readonly synergies: Readonly<Record<string, SynergyDefinition>>;
   readonly upgrades: Readonly<Record<string, UpgradeDefinition>>;
   readonly weapons: Readonly<Record<string, WeaponDefinition>>;
   readonly enemies: Readonly<Record<string, EnemyDefinition>>;
@@ -49,6 +52,7 @@ export interface ContentDatabase {
 
 export const contentDatabase: ContentDatabase = {
   statuses: statusDefinitions,
+  synergies: synergyDefinitions,
   upgrades: upgradeDefinitions,
   weapons: weaponDefinitions,
   enemies: enemyDefinitions,
@@ -247,6 +251,112 @@ function checkStatus(issues: ContentIssue[], path: string, status: StatusDefinit
       path: `${path}.maxChainTargets`,
       message: 'must be > 0 when chainDamage is positive',
     });
+  }
+}
+
+function checkSynergy(issues: ContentIssue[], path: string, synergy: SynergyDefinition): void {
+  checkText(issues, `${path}.name`, synergy.name);
+  checkText(issues, `${path}.description`, synergy.description);
+
+  if (!Array.isArray(synergy.tags) || synergy.tags.length !== 2) {
+    issues.push({ path: `${path}.tags`, message: 'must contain exactly two tags' });
+  } else {
+    const tags: readonly unknown[] = synergy.tags;
+
+    tags.forEach((tag, index) => {
+      if (!isContentTag(tag)) {
+        issues.push({ path: `${path}.tags[${index}]`, message: `unknown tag ${String(tag)}` });
+      }
+    });
+
+    if (tags[0] === tags[1]) {
+      issues.push({ path: `${path}.tags`, message: 'tags must be distinct' });
+    }
+  }
+
+  if (!isSynergyTrigger(synergy.trigger)) {
+    issues.push({ path: `${path}.trigger`, message: `unknown trigger ${String(synergy.trigger)}` });
+  }
+
+  if (synergy.sourceTag !== undefined) {
+    if (!isContentTag(synergy.sourceTag)) {
+      issues.push({
+        path: `${path}.sourceTag`,
+        message: `unknown tag ${String(synergy.sourceTag)}`,
+      });
+    } else if (synergy.trigger !== 'onHit') {
+      issues.push({ path: `${path}.sourceTag`, message: 'only onHit synergies use sourceTag' });
+    }
+  }
+
+  if (synergy.requiredStatus !== undefined) {
+    if (!isStatusId(synergy.requiredStatus)) {
+      issues.push({
+        path: `${path}.requiredStatus`,
+        message: `unknown status ${String(synergy.requiredStatus)}`,
+      });
+    } else if (synergy.trigger !== 'onKill') {
+      issues.push({
+        path: `${path}.requiredStatus`,
+        message: 'only onKill synergies use requiredStatus',
+      });
+    }
+  }
+
+  const effect = synergy.effect;
+
+  switch (effect.kind) {
+    case 'areaStatus':
+      checkNumber(issues, `${path}.effect.radius`, effect.radius, { min: 0, exclusiveMin: true });
+
+      if (!isStatusId(effect.status)) {
+        issues.push({
+          path: `${path}.effect.status`,
+          message: `unknown status ${String(effect.status)}`,
+        });
+      }
+
+      break;
+    case 'areaDamage':
+      checkNumber(issues, `${path}.effect.radius`, effect.radius, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.effect.damageMultiplier`, effect.damageMultiplier, { min: 0 });
+
+      if (effect.status !== undefined && !isStatusId(effect.status)) {
+        issues.push({
+          path: `${path}.effect.status`,
+          message: `unknown status ${String(effect.status)}`,
+        });
+      }
+
+      break;
+    case 'applyStatus':
+      if (!isStatusId(effect.status)) {
+        issues.push({
+          path: `${path}.effect.status`,
+          message: `unknown status ${String(effect.status)}`,
+        });
+      }
+
+      break;
+    case 'spawnPuddle':
+      checkNumber(issues, `${path}.effect.radius`, effect.radius, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.effect.duration`, effect.duration, {
+        min: 0,
+        exclusiveMin: true,
+      });
+      checkNumber(issues, `${path}.effect.tickInterval`, effect.tickInterval, {
+        min: 0,
+        exclusiveMin: true,
+      });
+
+      if (!isStatusId(effect.status)) {
+        issues.push({
+          path: `${path}.effect.status`,
+          message: `unknown status ${String(effect.status)}`,
+        });
+      }
+
+      break;
   }
 }
 
@@ -493,6 +603,11 @@ export function findContentIssues(database: ContentDatabase = contentDatabase): 
   for (const [key, status] of Object.entries(database.statuses)) {
     checkIdentity(issues, seenIds, 'statuses', key, status.id);
     checkStatus(issues, `statuses.${key}`, status);
+  }
+
+  for (const [key, synergy] of Object.entries(database.synergies)) {
+    checkIdentity(issues, seenIds, 'synergies', key, synergy.id);
+    checkSynergy(issues, `synergies.${key}`, synergy);
   }
 
   for (const [key, upgrade] of Object.entries(database.upgrades)) {

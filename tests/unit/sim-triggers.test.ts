@@ -291,6 +291,7 @@ describe('combat events', () => {
       amount: 1,
       tags: ['lightning'],
       sourceId,
+      statuses: [],
       x: 100,
       y: 100,
     });

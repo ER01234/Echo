@@ -18,6 +18,7 @@ import { createPlayer, isPlayerInvulnerable } from '../sim/player';
 import { createRoom } from '../sim/room';
 import { StatBlock } from '../sim/stat-block';
 import { dominantStatus } from '../sim/status';
+import { installSynergies } from '../sim/synergy';
 import { TagCounter } from '../sim/tags';
 import { applyUpgrade } from '../sim/upgrade';
 import { equipWeapon, orbitBladePositions } from '../sim/weapon';
@@ -134,6 +135,7 @@ export class GameScene extends Phaser.Scene {
     this.choice = null;
     this.world.shardsCollected = data.shards ?? 0;
     createRoom(this.world, data.roomIndex ?? 0);
+    installSynergies(this.world);
 
     if (data.hp !== undefined) {
       player.entity.hp = Math.min(player.entity.maxHp, Math.max(1, data.hp));

@@ -7,6 +7,8 @@ import { upgradeDefinitions, upgradeModifiers } from '../../src/data/upgrades';
 import type { UpgradeDefinition } from '../../src/data/upgrades';
 import { statusDefinitions } from '../../src/data/statuses';
 import type { StatusDefinition } from '../../src/data/statuses';
+import { synergyDefinitions } from '../../src/data/synergies';
+import type { SynergyDefinition } from '../../src/data/synergies';
 import { assertContentValid, contentDatabase, findContentIssues } from '../../src/data/validation';
 import type { ContentDatabase } from '../../src/data/validation';
 import { weaponDefinitions } from '../../src/data/weapons';
@@ -46,6 +48,24 @@ function brokenStatus(
 
 function statusDatabase(status: StatusDefinition): ContentDatabase {
   return databaseWith({ statuses: { ...statusDefinitions, testStatus: status } });
+}
+
+const testSynergy: SynergyDefinition = {
+  id: 'testSynergy',
+  name: 'Тестовая синергия',
+  description: 'Тестовое описание',
+  tags: ['fire', 'poison'],
+  trigger: 'onKill',
+  requiredStatus: 'burning',
+  effect: { kind: 'areaStatus', radius: 90, status: 'poison' },
+};
+
+function brokenSynergy(overrides: Partial<Record<string, unknown>>): SynergyDefinition {
+  return { ...testSynergy, ...overrides } as unknown as SynergyDefinition;
+}
+
+function synergyDatabase(synergy: SynergyDefinition): ContentDatabase {
+  return databaseWith({ synergies: { ...synergyDefinitions, testSynergy: synergy } });
 }
 
 function brokenUpgrade(
@@ -105,14 +125,24 @@ function biomeDatabase(biome: BiomeDefinition): ContentDatabase {
 describe('content database', () => {
   it('registers every content category from its data module', () => {
     expect(contentDatabase.statuses).toBe(statusDefinitions);
+    expect(contentDatabase.synergies).toBe(synergyDefinitions);
     expect(contentDatabase.upgrades).toBe(upgradeDefinitions);
     expect(contentDatabase.weapons).toBe(weaponDefinitions);
     expect(contentDatabase.enemies).toBe(enemyDefinitions);
     expect(contentDatabase.biomes).toBe(biomeDefinitions);
     expect(Object.keys(contentDatabase.statuses).length).toBeGreaterThan(0);
+    expect(Object.keys(contentDatabase.synergies).length).toBeGreaterThan(0);
     expect(Object.keys(contentDatabase.weapons).length).toBeGreaterThan(0);
     expect(Object.keys(contentDatabase.enemies).length).toBeGreaterThan(0);
     expect(Object.keys(contentDatabase.biomes).length).toBeGreaterThan(0);
+  });
+
+  it('ships twenty passives and eight synergies', () => {
+    expect(Object.keys(upgradeDefinitions)).toHaveLength(20);
+    expect(Object.keys(synergyDefinitions)).toHaveLength(8);
+    expect(Object.values(upgradeDefinitions).every((upgrade) => upgrade.kind === 'passive')).toBe(
+      true,
+    );
   });
 
   it('passes validation with the shipped data', () => {
@@ -213,6 +243,102 @@ describe('status validation', () => {
   for (const testCase of brokenStatuses) {
     it(`rejects ${testCase.name}`, () => {
       const issues = issuesOf(statusDatabase(testCase.status));
+
+      expect(issues).toContain(`${testCase.path}: ${testCase.message}`);
+    });
+  }
+});
+
+describe('synergy validation', () => {
+  it('accepts a well-formed synergy', () => {
+    expect(findContentIssues(synergyDatabase(testSynergy))).toEqual([]);
+  });
+
+  const brokenSynergies: ReadonlyArray<{
+    readonly name: string;
+    readonly synergy: SynergyDefinition;
+    readonly path: string;
+    readonly message: string;
+  }> = [
+    {
+      name: 'a blank name',
+      synergy: brokenSynergy({ name: ' ' }),
+      path: 'synergies.testSynergy.name',
+      message: 'must be a non-empty string',
+    },
+    {
+      name: 'an unknown tag',
+      synergy: brokenSynergy({ tags: ['fire', 'ice'] }),
+      path: 'synergies.testSynergy.tags[1]',
+      message: 'unknown tag ice',
+    },
+    {
+      name: 'duplicate tags',
+      synergy: brokenSynergy({ tags: ['fire', 'fire'] }),
+      path: 'synergies.testSynergy.tags',
+      message: 'tags must be distinct',
+    },
+    {
+      name: 'an unknown trigger',
+      synergy: brokenSynergy({ trigger: 'onTick' }),
+      path: 'synergies.testSynergy.trigger',
+      message: 'unknown trigger onTick',
+    },
+    {
+      name: 'a source tag on a non-hit trigger',
+      synergy: brokenSynergy({ sourceTag: 'guard' }),
+      path: 'synergies.testSynergy.sourceTag',
+      message: 'only onHit synergies use sourceTag',
+    },
+    {
+      name: 'a required status on a non-kill trigger',
+      synergy: brokenSynergy({ trigger: 'onHit', requiredStatus: 'burning' }),
+      path: 'synergies.testSynergy.requiredStatus',
+      message: 'only onKill synergies use requiredStatus',
+    },
+    {
+      name: 'a zero area radius',
+      synergy: brokenSynergy({
+        effect: { kind: 'areaStatus', radius: 0, status: 'poison' },
+      }),
+      path: 'synergies.testSynergy.effect.radius',
+      message: 'must be > 0',
+    },
+    {
+      name: 'an unknown effect status',
+      synergy: brokenSynergy({
+        effect: { kind: 'applyStatus', status: 'freeze' },
+      }),
+      path: 'synergies.testSynergy.effect.status',
+      message: 'unknown status freeze',
+    },
+    {
+      name: 'a negative area damage multiplier',
+      synergy: brokenSynergy({
+        effect: { kind: 'areaDamage', radius: 100, damageMultiplier: -1 },
+      }),
+      path: 'synergies.testSynergy.effect.damageMultiplier',
+      message: 'must be >= 0',
+    },
+    {
+      name: 'a puddle with zero duration',
+      synergy: brokenSynergy({
+        effect: {
+          kind: 'spawnPuddle',
+          radius: 60,
+          duration: 0,
+          tickInterval: 0.5,
+          status: 'poison',
+        },
+      }),
+      path: 'synergies.testSynergy.effect.duration',
+      message: 'must be > 0',
+    },
+  ];
+
+  for (const testCase of brokenSynergies) {
+    it(`rejects ${testCase.name}`, () => {
+      const issues = issuesOf(synergyDatabase(testCase.synergy));
 
       expect(issues).toContain(`${testCase.path}: ${testCase.message}`);
     });

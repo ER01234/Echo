@@ -3,6 +3,8 @@ import type { StatusId } from '../data/statuses';
 import type { ContentTag } from '../data/tags';
 import { damageEnemy } from './enemy';
 import { damagePlayer } from './player';
+import { spawnPuddle } from './puddle';
+import { applyStatus } from './status';
 import type { World } from './world';
 
 /** Event vocabulary used by tag synergies (docs/03, Effect/Trigger system). */
@@ -35,6 +37,8 @@ export interface KillEvent {
   readonly amount: number;
   readonly tags: readonly ContentTag[];
   readonly sourceId: number | null;
+  /** Statuses the enemy had at the moment of death. */
+  readonly statuses: readonly StatusId[];
   readonly x: number;
   readonly y: number;
 }
@@ -68,15 +72,47 @@ export interface DashEvent {
 export type TriggerEvent = HitEvent | KillEvent | StatusEvent | DashEvent;
 
 /**
- * A minimal effect vocabulary for task 2.3.
+ * Effect vocabulary for task 2.6 synergies.
  *
- * Synergy content in task 2.6 will extend this union (statuses, explosions,
- * summons). Damage goes through the normal enemy/player damage functions, so
- * lethal trigger damage still emits `onKill`.
+ * Damage goes through the normal enemy/player functions, so lethal trigger
+ * damage still emits `onKill`. Area actions use the default world RNG-free
+ * damage path; they do not add another randomness layer.
  */
 export type TriggerAction =
   | { readonly kind: 'damage'; readonly targetId: number; readonly amount: number }
-  | { readonly kind: 'heal'; readonly targetId: number; readonly amount: number };
+  | { readonly kind: 'heal'; readonly targetId: number; readonly amount: number }
+  | {
+      readonly kind: 'applyStatus';
+      readonly targetId: number;
+      readonly status: StatusId;
+      readonly tags: readonly ContentTag[];
+    }
+  | {
+      readonly kind: 'areaDamage';
+      readonly x: number;
+      readonly y: number;
+      readonly radius: number;
+      readonly amount: number;
+      readonly tags: readonly ContentTag[];
+    }
+  | {
+      readonly kind: 'areaStatus';
+      readonly x: number;
+      readonly y: number;
+      readonly radius: number;
+      readonly status: StatusId;
+      readonly tags: readonly ContentTag[];
+    }
+  | {
+      readonly kind: 'spawnPuddle';
+      readonly x: number;
+      readonly y: number;
+      readonly radius: number;
+      readonly duration: number;
+      readonly tickInterval: number;
+      readonly status: StatusId;
+      readonly tags: readonly ContentTag[];
+    };
 
 export type TriggerHandler = (event: TriggerEvent, world: World) => readonly TriggerAction[];
 
@@ -91,33 +127,120 @@ interface TriggerSubscription {
   readonly handler: TriggerHandler;
 }
 
+function checkAmount(amount: number): void {
+  if (!Number.isFinite(amount) || amount < 0) {
+    throw new Error(`Trigger action needs finite non-negative amount, got ${amount}`);
+  }
+}
+
+function checkRadius(radius: number): void {
+  if (!Number.isFinite(radius) || radius <= 0) {
+    throw new Error(`Trigger area needs a finite positive radius, got ${radius}`);
+  }
+}
+
 function applyTriggerAction(world: World, action: TriggerAction): void {
-  if (!Number.isFinite(action.amount) || action.amount < 0) {
-    throw new Error(`Trigger action needs finite non-negative amount, got ${action.amount}`);
-  }
+  switch (action.kind) {
+    case 'damage': {
+      checkAmount(action.amount);
+      const entity = world.getEntity(action.targetId);
 
-  const entity = world.getEntity(action.targetId);
+      if (entity === undefined || !entity.active) {
+        return;
+      }
 
-  if (entity === undefined || !entity.active) {
-    return;
-  }
+      if (entity.kind === 'enemy') {
+        damageEnemy(world, entity, action.amount);
+        return;
+      }
 
-  if (action.kind === 'damage') {
-    if (entity.kind === 'enemy') {
-      damageEnemy(world, entity, action.amount);
+      const player = world.player;
+
+      if (player !== null && player.entity === entity) {
+        damagePlayer(player, action.amount);
+      }
+
       return;
     }
+    case 'heal': {
+      checkAmount(action.amount);
+      const entity = world.getEntity(action.targetId);
 
-    const player = world.player;
+      if (entity !== undefined && entity.active) {
+        entity.hp = Math.min(entity.maxHp, entity.hp + action.amount);
+      }
 
-    if (player !== null && player.entity === entity) {
-      damagePlayer(player, action.amount);
+      return;
     }
+    case 'applyStatus': {
+      const enemy = world.enemies.find(
+        (candidate) => candidate.entity.active && candidate.entity.id === action.targetId,
+      );
 
-    return;
+      if (enemy !== undefined) {
+        applyStatus(world, enemy, action.status, { tags: action.tags });
+      }
+
+      return;
+    }
+    case 'areaDamage': {
+      checkAmount(action.amount);
+      checkRadius(action.radius);
+
+      for (const enemy of [...world.enemies]) {
+        if (!enemy.entity.active) {
+          continue;
+        }
+
+        const dx = enemy.entity.x - action.x;
+        const dy = enemy.entity.y - action.y;
+
+        if (dx * dx + dy * dy <= action.radius * action.radius) {
+          damageEnemy(world, enemy.entity, action.amount, { tags: action.tags });
+        }
+      }
+
+      return;
+    }
+    case 'areaStatus': {
+      checkRadius(action.radius);
+
+      for (const enemy of [...world.enemies]) {
+        if (!enemy.entity.active) {
+          continue;
+        }
+
+        const dx = enemy.entity.x - action.x;
+        const dy = enemy.entity.y - action.y;
+
+        if (dx * dx + dy * dy <= action.radius * action.radius) {
+          applyStatus(world, enemy, action.status, { tags: action.tags });
+        }
+      }
+
+      return;
+    }
+    case 'spawnPuddle': {
+      checkRadius(action.radius);
+
+      if (!(action.duration > 0) || !(action.tickInterval > 0)) {
+        throw new Error('Trigger puddle needs positive duration and tick interval');
+      }
+
+      spawnPuddle(
+        world,
+        action.x,
+        action.y,
+        {
+          radius: action.radius,
+          duration: action.duration,
+          tickInterval: action.tickInterval,
+          status: action.status,
+        },
+        action.tags,
+      );
+    }
   }
-
-  entity.hp = Math.min(entity.maxHp, entity.hp + action.amount);
 }
 
 /**
