@@ -8,6 +8,8 @@ export const gameUi = {
   deathHint: 'R — начать заново',
   victoryTitle: 'КОМНАТА ПРОЙДЕНА',
   victoryHint: 'R — начать заново',
+  bossVictoryTitle: 'КАМЕННЫЙ СТРАЖ ПОВЕРЖЕН',
+  bossVictoryHint: 'Биом 1 пройден. R — новый забег',
 } as const;
 
 export type GameUi = typeof gameUi;

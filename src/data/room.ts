@@ -25,6 +25,10 @@ export const roomConfig = {
   countJitter: 1,
   /** Wave that receives one elite in addition to its regular enemies. */
   eliteWaveIndex: 5,
+  /** Temporary run structure until 2.9: room 3 is the boss arena. */
+  bossRoomIndex: 3,
+  /** Boss spawn point from the top edge, pixels. */
+  bossSpawnY: 380,
 } as const;
 
 export type RoomConfig = typeof roomConfig;

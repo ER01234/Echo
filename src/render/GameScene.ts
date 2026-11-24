@@ -24,6 +24,7 @@ import { applyUpgrade } from '../sim/upgrade';
 import { equipWeapon, orbitBladePositions } from '../sim/weapon';
 import { World } from '../sim/world';
 import { isDebugEnabled } from '../ui/debug-flag';
+import { BossHud } from './BossHud';
 import { DebugOverlay } from './DebugOverlay';
 import { Hud } from './Hud';
 import { UpgradeChoice } from './UpgradeChoice';
@@ -43,6 +44,7 @@ const colors = {
   shock: Phaser.Display.Color.HexStringToColor(palette.shock).color,
   steel: Phaser.Display.Color.HexStringToColor(palette.steel).color,
   danger: Phaser.Display.Color.HexStringToColor(palette.danger).color,
+  resonance: Phaser.Display.Color.HexStringToColor(palette.resonance).color,
   shard: Phaser.Display.Color.HexStringToColor(palette.shard).color,
 };
 
@@ -108,6 +110,7 @@ export class GameScene extends Phaser.Scene {
   private effectRings: Phaser.GameObjects.Arc[] = [];
   private orbitBlades: Phaser.GameObjects.Arc[] = [];
   private hud!: Hud;
+  private bossHud!: BossHud;
   private debugOverlay: DebugOverlay | null = null;
   private keys!: ControlKeys;
   private dashKey!: Phaser.Input.Keyboard.Key;
@@ -179,6 +182,7 @@ export class GameScene extends Phaser.Scene {
 
     this.bindKeys();
     this.hud = new Hud(this);
+    this.bossHud = new BossHud(this);
     this.debugOverlay = isDebugEnabled(window.location.search) ? new DebugOverlay(this) : null;
   }
 
@@ -214,12 +218,17 @@ export class GameScene extends Phaser.Scene {
     this.syncPool(this.shardCircles, this.world.shards);
     this.syncEffects();
     this.hud.update(this.world);
+    this.bossHud.update(this.world);
     this.debugOverlay?.update(this.world, this.game.loop.actualFps, time);
 
     if (!this.player.alive) {
       this.showDeath();
     } else if (this.world.room?.status === 'won') {
-      this.showChoice();
+      if (this.world.room.kind === 'boss') {
+        this.showBossVictory();
+      } else {
+        this.showChoice();
+      }
     }
   }
 
@@ -285,12 +294,14 @@ export class GameScene extends Phaser.Scene {
       const enemy = this.world.enemies[i];
       const definition = enemy.definition;
       const fading = enemy.phase === 'windup' && definition.attack?.kind === 'blink' ? 0.35 : 0.9;
+      const strokeWidth = definition.role === 'boss' ? 4 : definition.role === 'elite' ? 3 : 0;
+      const strokeColor = definition.role === 'boss' ? colors.danger : colors.shard;
 
       circle
         .setPosition(enemy.entity.x, enemy.entity.y)
         .setRadius(enemy.entity.radius)
         .setFillStyle(toColor(palette[definition.color]), fading)
-        .setStrokeStyle(definition.role === 'elite' ? 3 : 0, colors.shard, 0.9)
+        .setStrokeStyle(strokeWidth, strokeColor, 0.9)
         .setVisible(true);
     }
   }
@@ -369,6 +380,45 @@ export class GameScene extends Phaser.Scene {
     const graphics = this.telegraphGraphics;
 
     graphics.clear();
+
+    const boss = this.world.boss;
+
+    if (boss !== null && boss.enemy.entity.active && boss.action !== null && boss.windupFor > 0) {
+      const phase = boss.definition.phases[boss.phase - 1];
+      const progress = Math.min(
+        1,
+        Math.max(0, 1 - boss.windupFor / Math.max(boss.windupTotal, 0.0001)),
+      );
+      const alpha = 0.35 + progress * 0.55;
+      const x = boss.enemy.entity.x;
+      const y = boss.enemy.entity.y;
+
+      graphics.lineStyle(3, colors.danger, alpha);
+
+      if (boss.action === 'slam') {
+        graphics.strokeCircle(x, y, phase.slam.radius);
+        graphics.fillStyle(colors.danger, 0.08 + progress * 0.12);
+        graphics.fillCircle(x, y, phase.slam.radius);
+      } else if (boss.action === 'volley') {
+        graphics.strokeCircle(x, y, 90 + progress * 35);
+        graphics.strokeCircle(x, y, 55 + progress * 25);
+
+        for (let index = 0; index < 8; index += 1) {
+          const angle = (Math.PI * 2 * index) / 8;
+
+          graphics.lineBetween(
+            x + Math.cos(angle) * 35,
+            y + Math.sin(angle) * 35,
+            x + Math.cos(angle) * (95 + progress * 35),
+            y + Math.sin(angle) * (95 + progress * 35),
+          );
+        }
+      } else {
+        graphics.strokeCircle(x, y, 100 + progress * 25);
+        graphics.fillStyle(colors.resonance, 0.06 + progress * 0.1);
+        graphics.fillCircle(x, y, 100 + progress * 25);
+      }
+    }
 
     for (const enemy of this.world.enemies) {
       const attack = enemy.definition.attack;
@@ -725,8 +775,18 @@ export class GameScene extends Phaser.Scene {
     this.finish(gameUi.victoryTitle, gameUi.victoryHint, palette.heal, false);
   }
 
+  private showBossVictory(): void {
+    this.finish(gameUi.bossVictoryTitle, gameUi.bossVictoryHint, palette.shard, false);
+  }
+
   private finish(title: string, hint: string, color: string, hidePlayer: boolean): void {
     this.phase = 'over';
+
+    this.bossHud.hide();
+
+    if (this.world.room?.kind === 'boss') {
+      this.hud.hideTimer();
+    }
 
     this.cameras.main.stopFollow();
 

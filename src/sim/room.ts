@@ -2,9 +2,12 @@ import type { BiomeDefinition, BiomeId } from '../data/biomes';
 import { biomeDefinitions } from '../data/biomes';
 import type { EnemyId } from '../data/enemies';
 import { roomConfig, waveRecipes } from '../data/room';
+import { spawnBoss } from './boss';
 import { spawnEnemyRing } from './enemy';
 import { Rng } from './rng';
 import type { World } from './world';
+
+export type RoomKind = 'wave' | 'boss';
 
 /** One group of enemies inside a wave. */
 export interface EnemyGroup {
@@ -29,7 +32,10 @@ export type RoomStatus = 'active' | 'won' | 'lost';
 
 export interface RoomState {
   readonly roomIndex: number;
+  readonly kind: RoomKind;
   readonly plan: WavePlan;
+  /** Boss reference for a boss room; null in wave rooms. */
+  readonly bossId: EnemyId | null;
   /** Seconds the room has been running. */
   elapsed: number;
   /** Index of the next wave to spawn. */
@@ -139,21 +145,42 @@ export function generateWave(
   };
 }
 
+/** A boss room has no waves and no countdown; the boss itself ends the fight. */
+function generateBossPlan(): WavePlan {
+  return {
+    durationSeconds: 0,
+    maxAlive: roomConfig.maxAlive,
+    spawns: [],
+  };
+}
+
 /** Attach a freshly generated room to the world. */
 export function createRoom(world: World, roomIndex = 0): RoomState {
   if (world.room !== null) {
     throw new Error('World already has a room');
   }
 
+  const kind: RoomKind = roomIndex >= roomConfig.bossRoomIndex ? 'boss' : 'wave';
+  const bossId = kind === 'boss' ? biomeDefinitions.ruins.bossId : null;
   const room: RoomState = {
     roomIndex,
-    plan: generateWave(roomIndex, world.seed),
+    kind,
+    plan: kind === 'boss' ? generateBossPlan() : generateWave(roomIndex, world.seed),
+    bossId,
     elapsed: 0,
     nextSpawn: 0,
     status: 'active',
   };
 
   world.room = room;
+
+  if (kind === 'boss') {
+    const boss = spawnBoss(world, bossId ?? 'stoneGuardian');
+
+    if (boss === null) {
+      throw new Error('Could not spawn the boss: entity pool is exhausted');
+    }
+  }
 
   return room;
 }
@@ -178,6 +205,14 @@ export function updateRoom(world: World): void {
   }
 
   room.elapsed += world.fixedStep;
+
+  if (room.kind === 'boss') {
+    if (world.boss === null || !world.boss.enemy.entity.active) {
+      room.status = 'won';
+    }
+
+    return;
+  }
 
   while (room.nextSpawn < room.plan.spawns.length) {
     const wave = room.plan.spawns[room.nextSpawn];

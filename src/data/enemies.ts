@@ -15,6 +15,16 @@ export function isEnemyRole(value: unknown): value is EnemyRole {
   return typeof value === 'string' && (enemyRoles as readonly string[]).includes(value);
 }
 
+export type EnemyId =
+  | 'crawler'
+  | 'rat'
+  | 'archer'
+  | 'shieldbearer'
+  | 'bomber'
+  | 'ghost'
+  | 'ruinWarden'
+  | 'stoneGuardian';
+
 /**
  * One telegraphed attack. Every attack has a wind-up during which the enemy
  * stands still; the renderer draws a danger-coloured warning from this data,
@@ -74,6 +84,67 @@ export type EnemyAttack =
 
 export type EnemyAttackKind = EnemyAttack['kind'];
 
+/** Actions a boss can choose between inside a phase. */
+export const bossActions = ['slam', 'volley', 'summon'] as const;
+
+export type BossAction = (typeof bossActions)[number];
+
+export function isBossAction(value: unknown): value is BossAction {
+  return typeof value === 'string' && (bossActions as readonly string[]).includes(value);
+}
+
+export interface BossSlamSpec {
+  /** Maximum distance at which the boss starts the slam, pixels. */
+  readonly range: number;
+  /** Warning time before the ground hit, seconds. */
+  readonly telegraph: number;
+  /** Damage radius, pixels. */
+  readonly radius: number;
+  readonly damage: number;
+}
+
+export interface BossVolleySpec {
+  /** Projectiles in one full circle. */
+  readonly count: number;
+  readonly speed: number;
+  readonly radius: number;
+  readonly damage: number;
+  readonly lifetime: number;
+  /** Warning time before the ring leaves, seconds. */
+  readonly telegraph: number;
+}
+
+export interface BossSummonSpec {
+  readonly telegraph: number;
+  readonly summons: readonly {
+    readonly kind: EnemyId;
+    readonly count: number;
+  }[];
+}
+
+/**
+ * One boss phase. `threshold` is the highest HP ratio at which this phase is
+ * active: phase 1 uses 1, phase 2 uses 0.66, phase 3 uses 0.33. Phases are
+ * listed from healthiest to weakest.
+ */
+export interface BossPhaseDefinition {
+  readonly threshold: number;
+  readonly speed: number;
+  /** Seconds between actions inside this phase. */
+  readonly actionInterval: number;
+  /** Action cycle; missing attacks are not chosen. */
+  readonly actions: readonly BossAction[];
+  readonly slam: BossSlamSpec;
+  readonly volley?: BossVolleySpec;
+  readonly summon?: BossSummonSpec;
+}
+
+export interface BossDefinition {
+  /** Player-facing name shown above the boss health bar. */
+  readonly title: string;
+  readonly phases: readonly BossPhaseDefinition[];
+}
+
 /**
  * Enemy definitions for biome 1 (docs/02-game-design.md, section 9).
  *
@@ -99,6 +170,8 @@ export interface EnemyDefinition {
   readonly shieldReduction?: number;
   /** Telegraphed attack; omitted for pure contact enemies. */
   readonly attack?: EnemyAttack;
+  /** Three-phase boss script; required when `role` is `boss`. */
+  readonly boss?: BossDefinition;
 }
 
 export const enemyDefinitions = {
@@ -214,9 +287,81 @@ export const enemyDefinitions = {
       damage: 14,
     },
   },
-} as const satisfies Record<string, EnemyDefinition>;
-
-export type EnemyId = keyof typeof enemyDefinitions;
+  stoneGuardian: {
+    id: 'stoneGuardian',
+    name: 'Каменный страж',
+    role: 'boss',
+    hp: 600,
+    speed: 40,
+    radius: 34,
+    contactDamage: 12,
+    color: 'steel',
+    boss: {
+      title: 'КАМЕННЫЙ СТРАЖ',
+      phases: [
+        {
+          threshold: 1,
+          speed: 45,
+          actionInterval: 2.8,
+          actions: ['slam'],
+          slam: {
+            range: 240,
+            telegraph: 0.8,
+            radius: 170,
+            damage: 18,
+          },
+        },
+        {
+          threshold: 0.66,
+          speed: 35,
+          actionInterval: 2.3,
+          actions: ['volley', 'slam'],
+          slam: {
+            range: 240,
+            telegraph: 0.75,
+            radius: 170,
+            damage: 18,
+          },
+          volley: {
+            count: 10,
+            speed: 190,
+            radius: 6,
+            damage: 8,
+            lifetime: 4,
+            telegraph: 0.7,
+          },
+        },
+        {
+          threshold: 0.33,
+          speed: 55,
+          actionInterval: 1.9,
+          actions: ['summon', 'volley', 'slam'],
+          slam: {
+            range: 240,
+            telegraph: 0.65,
+            radius: 180,
+            damage: 20,
+          },
+          volley: {
+            count: 14,
+            speed: 230,
+            radius: 6,
+            damage: 8,
+            lifetime: 4,
+            telegraph: 0.6,
+          },
+          summon: {
+            telegraph: 0.9,
+            summons: [
+              { kind: 'crawler', count: 2 },
+              { kind: 'archer', count: 1 },
+            ],
+          },
+        },
+      ],
+    },
+  },
+} as const satisfies Record<EnemyId, EnemyDefinition>;
 
 /**
  * Temporary opening ring for task 1.4: proves the enemy pool and the spawn

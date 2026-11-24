@@ -25,7 +25,7 @@ export const biomeDefinitions = {
     theme: 'Серо-синий камень',
     enemyIds: ['crawler', 'archer', 'rat', 'shieldbearer', 'bomber', 'ghost'],
     eliteIds: ['ruinWarden'],
-    bossId: null,
+    bossId: 'stoneGuardian',
   },
 } as const satisfies Record<string, BiomeDefinition>;
 

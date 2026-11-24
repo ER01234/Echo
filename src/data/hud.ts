@@ -16,6 +16,14 @@ export const hud = {
   barHeight: 8,
   /** Vertical offset of the HP bar below the HP text, pixels. */
   barOffsetY: 30,
+  /** Boss bar width, pixels. */
+  bossBarWidth: 420,
+  /** Boss bar height, pixels. */
+  bossBarHeight: 10,
+  /** Vertical offset of the boss bar below the top edge, pixels. */
+  bossBarOffsetY: 66,
+  /** Width of the two phase threshold ticks, pixels. */
+  bossTickWidth: 2,
 } as const;
 
 export type Hud = typeof hud;

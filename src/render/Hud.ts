@@ -122,5 +122,16 @@ export class Hud {
       this.timerText.setText(timerText);
       this.lastTimerText = timerText;
     }
+
+    const bossActive = world.boss !== null && world.boss.enemy.entity.active;
+
+    if (this.timerText.visible === bossActive) {
+      this.timerText.setVisible(!bossActive);
+    }
+  }
+
+  /** Hide the countdown for screens that no longer update the HUD. */
+  hideTimer(): void {
+    this.timerText.setVisible(false);
   }
 }

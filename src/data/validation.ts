@@ -1,7 +1,7 @@
 import { biomeDefinitions } from './biomes';
 import type { BiomeDefinition } from './biomes';
-import { enemyDefinitions, isEnemyRole } from './enemies';
-import type { EnemyDefinition } from './enemies';
+import { enemyDefinitions, isBossAction, isEnemyRole } from './enemies';
+import type { BossDefinition, EnemyDefinition } from './enemies';
 import { palette } from './palette';
 import { isRarity } from './rarity';
 import { integerStats, statKeys } from './stats';
@@ -565,7 +565,188 @@ function checkAttack(
   }
 }
 
-function checkEnemy(issues: ContentIssue[], path: string, enemy: EnemyDefinition): void {
+function checkBoss(
+  issues: ContentIssue[],
+  path: string,
+  boss: BossDefinition,
+  enemies: Readonly<Record<string, EnemyDefinition>>,
+): void {
+  checkText(issues, `${path}.title`, boss.title);
+
+  if (!Array.isArray(boss.phases) || boss.phases.length === 0) {
+    issues.push({ path: `${path}.phases`, message: 'must list at least one phase' });
+    return;
+  }
+
+  const phases: readonly unknown[] = boss.phases;
+  let previousThreshold = Number.POSITIVE_INFINITY;
+
+  phases.forEach((phase, index) => {
+    const itemPath = `${path}.phases[${index}]`;
+
+    if (phase === null || typeof phase !== 'object') {
+      issues.push({ path: itemPath, message: 'must be an object' });
+      return;
+    }
+
+    const phaseDefinition = phase as BossDefinition['phases'][number];
+
+    checkNumber(issues, `${itemPath}.threshold`, phaseDefinition.threshold, {
+      min: 0,
+      max: 1,
+      exclusiveMin: true,
+    });
+    checkNumber(issues, `${itemPath}.speed`, phaseDefinition.speed, { min: 0 });
+    checkNumber(issues, `${itemPath}.actionInterval`, phaseDefinition.actionInterval, {
+      min: 0,
+      exclusiveMin: true,
+    });
+
+    if (phaseDefinition.threshold >= previousThreshold) {
+      issues.push({
+        path: `${itemPath}.threshold`,
+        message: 'phases must be ordered from highest threshold to lowest',
+      });
+    }
+
+    previousThreshold = phaseDefinition.threshold;
+
+    if (phaseDefinition.slam === null || typeof phaseDefinition.slam !== 'object') {
+      issues.push({ path: `${itemPath}.slam`, message: 'must be an object' });
+      return;
+    }
+
+    if (!Array.isArray(phaseDefinition.actions) || phaseDefinition.actions.length === 0) {
+      issues.push({ path: `${itemPath}.actions`, message: 'must list at least one action' });
+    } else {
+      const actions: readonly unknown[] = phaseDefinition.actions;
+      const seen = new Set<string>();
+
+      actions.forEach((action, actionIndex) => {
+        if (!isBossAction(action)) {
+          issues.push({
+            path: `${itemPath}.actions[${actionIndex}]`,
+            message: `unknown boss action ${String(action)}`,
+          });
+          return;
+        }
+
+        if (seen.has(action)) {
+          issues.push({
+            path: `${itemPath}.actions[${actionIndex}]`,
+            message: `duplicate action "${action}"`,
+          });
+        }
+
+        seen.add(action);
+      });
+
+      if (seen.has('volley') && phaseDefinition.volley === undefined) {
+        issues.push({
+          path: `${itemPath}.volley`,
+          message: 'is required when the action cycle includes volley',
+        });
+      }
+
+      if (seen.has('summon') && phaseDefinition.summon === undefined) {
+        issues.push({
+          path: `${itemPath}.summon`,
+          message: 'is required when the action cycle includes summon',
+        });
+      }
+    }
+
+    checkNumber(issues, `${itemPath}.slam.range`, phaseDefinition.slam.range, {
+      min: 0,
+      exclusiveMin: true,
+    });
+    checkNumber(issues, `${itemPath}.slam.telegraph`, phaseDefinition.slam.telegraph, {
+      min: 0,
+      exclusiveMin: true,
+    });
+    checkNumber(issues, `${itemPath}.slam.radius`, phaseDefinition.slam.radius, {
+      min: 0,
+      exclusiveMin: true,
+    });
+    checkNumber(issues, `${itemPath}.slam.damage`, phaseDefinition.slam.damage, { min: 0 });
+
+    if (phaseDefinition.volley !== undefined) {
+      checkNumber(issues, `${itemPath}.volley.count`, phaseDefinition.volley.count, {
+        min: 1,
+        integer: true,
+      });
+      checkNumber(issues, `${itemPath}.volley.speed`, phaseDefinition.volley.speed, {
+        min: 0,
+        exclusiveMin: true,
+      });
+      checkNumber(issues, `${itemPath}.volley.radius`, phaseDefinition.volley.radius, {
+        min: 0,
+        exclusiveMin: true,
+      });
+      checkNumber(issues, `${itemPath}.volley.damage`, phaseDefinition.volley.damage, { min: 0 });
+      checkNumber(issues, `${itemPath}.volley.lifetime`, phaseDefinition.volley.lifetime, {
+        min: 0,
+        exclusiveMin: true,
+      });
+      checkNumber(issues, `${itemPath}.volley.telegraph`, phaseDefinition.volley.telegraph, {
+        min: 0,
+        exclusiveMin: true,
+      });
+    }
+
+    if (phaseDefinition.summon !== undefined) {
+      checkNumber(issues, `${itemPath}.summon.telegraph`, phaseDefinition.summon.telegraph, {
+        min: 0,
+        exclusiveMin: true,
+      });
+
+      if (
+        !Array.isArray(phaseDefinition.summon.summons) ||
+        phaseDefinition.summon.summons.length === 0
+      ) {
+        issues.push({
+          path: `${itemPath}.summon.summons`,
+          message: 'must list at least one enemy',
+        });
+      } else {
+        const summons: readonly unknown[] = phaseDefinition.summon.summons;
+
+        summons.forEach((summon, summonIndex) => {
+          const summonPath = `${itemPath}.summon.summons[${summonIndex}]`;
+
+          if (summon === null || typeof summon !== 'object') {
+            issues.push({ path: summonPath, message: 'must be an object' });
+            return;
+          }
+
+          const summonDefinition = summon as { readonly kind: unknown; readonly count: unknown };
+
+          if (
+            typeof summonDefinition.kind !== 'string' ||
+            enemies[summonDefinition.kind] === undefined
+          ) {
+            issues.push({
+              path: `${summonPath}.kind`,
+              message: `unknown enemy "${String(summonDefinition.kind)}"`,
+            });
+          }
+
+          checkNumber(issues, `${summonPath}.count`, summonDefinition.count, {
+            min: 1,
+            integer: true,
+          });
+        });
+      }
+    }
+  });
+}
+
+function checkEnemy(
+  issues: ContentIssue[],
+  path: string,
+  enemy: EnemyDefinition,
+  enemies: Readonly<Record<string, EnemyDefinition>>,
+): void {
   checkText(issues, `${path}.name`, enemy.name);
 
   if (!isEnemyRole(enemy.role)) {
@@ -596,6 +777,18 @@ function checkEnemy(issues: ContentIssue[], path: string, enemy: EnemyDefinition
   }
 
   checkAttack(issues, `${path}.attack`, enemy.attack);
+
+  if (enemy.role === 'boss' && enemy.boss === undefined) {
+    issues.push({ path: `${path}.boss`, message: 'is required for the boss role' });
+  }
+
+  if (enemy.role !== 'boss' && enemy.boss !== undefined) {
+    issues.push({ path: `${path}.boss`, message: 'is only allowed for the boss role' });
+  }
+
+  if (enemy.boss !== undefined) {
+    checkBoss(issues, `${path}.boss`, enemy.boss, enemies);
+  }
 }
 
 function checkBiome(
@@ -727,7 +920,7 @@ export function findContentIssues(database: ContentDatabase = contentDatabase): 
 
   for (const [key, enemy] of Object.entries(database.enemies)) {
     checkIdentity(issues, seenIds, 'enemies', key, enemy.id);
-    checkEnemy(issues, `enemies.${key}`, enemy);
+    checkEnemy(issues, `enemies.${key}`, enemy, database.enemies);
   }
 
   for (const [key, biome] of Object.entries(database.biomes)) {

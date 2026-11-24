@@ -95,6 +95,7 @@ const testBoss: EnemyDefinition = {
   id: 'testBoss',
   name: 'Тестовый босс',
   role: 'boss',
+  boss: enemyDefinitions.stoneGuardian.boss,
 };
 
 const testElite: EnemyDefinition = {
@@ -643,6 +644,76 @@ describe('enemy validation', () => {
       expect(issues).toContain(`${testCase.path}: ${testCase.message}`);
     });
   }
+
+  it('rejects a boss role without a phase script', () => {
+    const enemies = {
+      ...testEnemies,
+      testCrawler: brokenEnemy({ role: 'boss', boss: undefined }),
+    };
+
+    expect(issuesOf(databaseWith({ enemies }))).toContain(
+      'enemies.testCrawler.boss: is required for the boss role',
+    );
+  });
+
+  it('rejects a phase script on a normal enemy', () => {
+    const enemies = {
+      ...testEnemies,
+      testCrawler: brokenEnemy({ boss: enemyDefinitions.stoneGuardian.boss }),
+    };
+
+    expect(issuesOf(databaseWith({ enemies }))).toContain(
+      'enemies.testCrawler.boss: is only allowed for the boss role',
+    );
+  });
+
+  it('rejects a boss action without its attack spec', () => {
+    const base = enemyDefinitions.stoneGuardian.boss;
+
+    if (base === undefined) {
+      throw new Error('expected the shipped boss script');
+    }
+
+    const phase = { ...base.phases[1], actions: ['volley' as const], volley: undefined };
+    const enemies = {
+      ...testEnemies,
+      testCrawler: brokenEnemy({
+        role: 'boss',
+        boss: { ...base, phases: [base.phases[0], phase, base.phases[2]] },
+      }),
+    };
+
+    expect(issuesOf(databaseWith({ enemies }))).toContain(
+      'enemies.testCrawler.boss.phases[1].volley: is required when the action cycle includes volley',
+    );
+  });
+
+  it('rejects an unknown enemy in a boss summon', () => {
+    const base = enemyDefinitions.stoneGuardian.boss;
+
+    if (base === undefined) {
+      throw new Error('expected the shipped boss script');
+    }
+
+    const phase = {
+      ...base.phases[2],
+      summon: {
+        ...base.phases[2].summon,
+        summons: [{ kind: 'missingMinion', count: 1 }],
+      },
+    };
+    const enemies = {
+      ...testEnemies,
+      testCrawler: brokenEnemy({
+        role: 'boss',
+        boss: { ...base, phases: [base.phases[0], base.phases[1], phase] },
+      }),
+    };
+
+    expect(issuesOf(databaseWith({ enemies }))).toContain(
+      'enemies.testCrawler.boss.phases[2].summon.summons[0].kind: unknown enemy "missingMinion"',
+    );
+  });
 });
 
 describe('biome validation', () => {

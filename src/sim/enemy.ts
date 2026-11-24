@@ -377,6 +377,11 @@ export function updateEnemies(world: World): void {
       continue;
     }
 
+    // Bosses steer through `updateBoss`; the generic chase would overwrite it.
+    if (world.boss?.enemy === enemy) {
+      continue;
+    }
+
     const dx = target.x - enemy.entity.x;
     const dy = target.y - enemy.entity.y;
     const distance = Math.hypot(dx, dy);
@@ -572,6 +577,12 @@ export function damageEnemy(
     const statuses = enemy.statuses.map((status) => status.id);
 
     despawnEnemy(world, enemy);
+
+    // The boss controller must not keep pointing at a recycled pool slot.
+    if (world.boss?.enemy === enemy) {
+      world.boss = null;
+    }
+
     spawnShard(world, x, y);
     world.emit({
       type: 'onKill',

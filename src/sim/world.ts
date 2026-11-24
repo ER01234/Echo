@@ -1,5 +1,7 @@
 import { roomConfig } from '../data/room';
 import { simConfig } from '../data/sim';
+import type { BossState } from './boss';
+import { updateBoss } from './boss';
 import type { EffectState } from './effects';
 import { updateEffects } from './effects';
 import type { EnemyState } from './enemy';
@@ -113,6 +115,9 @@ export class World {
 
   /** Room being played; `null` for bare simulation tests. */
   room: RoomState | null = null;
+
+  /** Active boss, if the current room is a boss arena. */
+  boss: BossState | null = null;
 
   /** Live enemies in spawn order; mirrors active enemy entities. */
   readonly enemies: EnemyState[] = [];
@@ -289,6 +294,7 @@ export class World {
     updateRoom(this);
     updateStatuses(this);
     updateEnemies(this);
+    updateBoss(this);
     updateWeapons(this);
     updatePuddles(this);
     updateShards(this);
