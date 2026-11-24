@@ -1,25 +1,48 @@
-import type { EnemyId } from '../data/enemies';
+import type { EnemyDefinition, EnemyId } from '../data/enemies';
 import { enemyDefinitions, enemyRing } from '../data/enemies';
 import { playerConfig } from '../data/player';
 import { statusDefinitions } from '../data/statuses';
 import type { ContentTag } from '../data/tags';
+import { spawnEffect } from './effects';
 import type { Entity } from './entity';
 import { Team } from './entity';
+import { spawnEnemyProjectile } from './enemy-projectile';
 import { spawnShard } from './pickup';
 import { damagePlayer } from './player';
 import type { ActiveStatus } from './status';
 import type { World } from './world';
 
+/** A telegraphed action currently in progress. */
+export type EnemyPhase = 'chase' | 'windup' | 'charge';
+
 export interface EnemyState {
   readonly entity: Entity;
   readonly kind: EnemyId;
+  readonly definition: EnemyDefinition;
   /** Chase speed in pixels per second; fixed per spawn from the definition. */
   readonly speed: number;
   /** Active statuses, updated by `updateStatuses` once per fixed step. */
   readonly statuses: ActiveStatus[];
+  /** Facing angle in radians, used by the shield and the telegraphs. */
+  facing: number;
+  /** Seconds before this enemy may start another telegraphed attack. */
+  attackCooldownFor: number;
+  /** Current action; `windup` and `charge` freeze normal steering. */
+  phase: EnemyPhase;
+  /** Seconds left in the current wind-up or charge. */
+  phaseFor: number;
+  /** Full wind-up duration, kept for the renderer's progress bar. */
+  windupTotal: number;
+  /** Target point snapshotted when the wind-up starts (aim, dash or blink). */
+  targetX: number;
+  targetY: number;
+  /** Locked charge direction, set when a charge wind-up resolves. */
+  chargeX: number;
+  chargeY: number;
 }
 
 const TWO_PI = Math.PI * 2;
+const TIMER_EPSILON = 1e-9;
 
 /** Strongest slow wins; statuses without a slow contribute no change. */
 function statusSpeedMultiplier(statuses: readonly ActiveStatus[]): number {
@@ -36,12 +59,41 @@ function statusSpeedMultiplier(statuses: readonly ActiveStatus[]): number {
   return multiplier;
 }
 
+/** Fold an angle into [-PI, PI] so shield checks do not depend on turn count. */
+function normalizeAngle(angle: number): number {
+  const wrapped = angle % TWO_PI;
+
+  if (wrapped > Math.PI) {
+    return wrapped - TWO_PI;
+  }
+
+  if (wrapped < -Math.PI) {
+    return wrapped + TWO_PI;
+  }
+
+  return wrapped;
+}
+
+function cooldownOf(definition: EnemyDefinition): number {
+  const attack = definition.attack;
+
+  if (attack === undefined) {
+    return 0;
+  }
+
+  return 'cooldown' in attack ? attack.cooldown : 0;
+}
+
+function clampToArena(value: number, radius: number, size: number): number {
+  return Math.min(size - radius, Math.max(radius, value));
+}
+
 /**
- * Spawn one enemy and register it for the per-step chase update.
+ * Spawn one enemy and register it for the per-step AI update.
  * Returns `null` when the entity pool is exhausted.
  */
 export function spawnEnemy(world: World, kind: EnemyId, x: number, y: number): EnemyState | null {
-  const definition = enemyDefinitions[kind];
+  const definition: EnemyDefinition = enemyDefinitions[kind];
   const entity = world.spawn('enemy', x, y, {
     team: Team.Enemy,
     hp: definition.hp,
@@ -52,7 +104,25 @@ export function spawnEnemy(world: World, kind: EnemyId, x: number, y: number): E
     return null;
   }
 
-  const enemy: EnemyState = { entity, kind, speed: definition.speed, statuses: [] };
+  const initialCooldown = definition.attack
+    ? world.rng.range(0, Math.min(1.5, cooldownOf(definition) * 0.5))
+    : 0;
+  const enemy: EnemyState = {
+    entity,
+    kind,
+    definition,
+    speed: definition.speed,
+    statuses: [],
+    facing: 0,
+    attackCooldownFor: initialCooldown,
+    phase: 'chase',
+    phaseFor: 0,
+    windupTotal: 0,
+    targetX: 0,
+    targetY: 0,
+    chargeX: 0,
+    chargeY: 0,
+  };
 
   world.enemies.push(enemy);
 
@@ -108,12 +178,184 @@ export function spawnEnemyRing(
   return spawned;
 }
 
+/** Snapshot the aim point and freeze the enemy for its wind-up. */
+function beginWindup(world: World, enemy: EnemyState, dx: number, dy: number): void {
+  const attack = enemy.definition.attack;
+
+  if (attack === undefined) {
+    return;
+  }
+
+  const distance = Math.hypot(dx, dy);
+  const dirX = distance > 1e-9 ? dx / distance : 1;
+  const dirY = distance > 1e-9 ? dy / distance : 0;
+  const player = world.player;
+
+  enemy.facing = Math.atan2(dirY, dirX);
+  enemy.phase = 'windup';
+  enemy.phaseFor = attack.telegraph;
+  enemy.windupTotal = attack.telegraph;
+  enemy.entity.vx = 0;
+  enemy.entity.vy = 0;
+
+  switch (attack.kind) {
+    case 'projectile':
+      enemy.targetX = player?.entity.x ?? enemy.entity.x + dirX * attack.range;
+      enemy.targetY = player?.entity.y ?? enemy.entity.y + dirY * attack.range;
+      break;
+    case 'charge':
+      // The warning line covers the distance the burst can actually travel.
+      enemy.targetX =
+        enemy.entity.x + dirX * Math.min(attack.range, attack.speed * attack.duration);
+      enemy.targetY =
+        enemy.entity.y + dirY * Math.min(attack.range, attack.speed * attack.duration);
+      break;
+    case 'blink': {
+      const baseX = player?.entity.x ?? enemy.entity.x;
+      const baseY = player?.entity.y ?? enemy.entity.y;
+
+      enemy.targetX = clampToArena(
+        baseX - dirX * attack.distance,
+        enemy.entity.radius,
+        world.arenaWidth,
+      );
+      enemy.targetY = clampToArena(
+        baseY - dirY * attack.distance,
+        enemy.entity.radius,
+        world.arenaHeight,
+      );
+      break;
+    }
+    case 'explode':
+    case 'slam':
+      enemy.targetX = enemy.entity.x;
+      enemy.targetY = enemy.entity.y;
+      break;
+  }
+}
+
+/** Apply the telegraphed action once its wind-up finishes. */
+function resolveAttack(world: World, enemy: EnemyState): void {
+  const attack = enemy.definition.attack;
+
+  if (attack === undefined || !enemy.entity.active) {
+    return;
+  }
+
+  const player = world.player;
+
+  if (player === null || !player.alive) {
+    enemy.phase = 'chase';
+    enemy.phaseFor = 0;
+    enemy.windupTotal = 0;
+    return;
+  }
+
+  switch (attack.kind) {
+    case 'projectile': {
+      const dx = enemy.targetX - enemy.entity.x;
+      const dy = enemy.targetY - enemy.entity.y;
+      const length = Math.hypot(dx, dy);
+      const dirX = length > TIMER_EPSILON ? dx : Math.cos(enemy.facing);
+      const dirY = length > TIMER_EPSILON ? dy : Math.sin(enemy.facing);
+
+      spawnEnemyProjectile(world, {
+        x: enemy.entity.x,
+        y: enemy.entity.y,
+        dirX,
+        dirY,
+        speed: attack.speed,
+        radius: attack.radius,
+        damage: attack.damage,
+        lifetime: attack.lifetime,
+        color: enemy.definition.color,
+      });
+      break;
+    }
+    case 'charge':
+      enemy.phase = 'charge';
+      enemy.phaseFor = attack.duration;
+      enemy.chargeX = Math.cos(enemy.facing);
+      enemy.chargeY = Math.sin(enemy.facing);
+      enemy.entity.vx = enemy.chargeX * attack.speed;
+      enemy.entity.vy = enemy.chargeY * attack.speed;
+      enemy.attackCooldownFor = attack.cooldown;
+      return;
+    case 'explode': {
+      const dx = player.entity.x - enemy.entity.x;
+      const dy = player.entity.y - enemy.entity.y;
+      const reach = attack.radius + player.entity.radius;
+
+      spawnEffect(world, {
+        x: enemy.entity.x,
+        y: enemy.entity.y,
+        radius: attack.radius,
+        color: 'danger',
+        duration: 0.35,
+      });
+
+      if (dx * dx + dy * dy <= reach * reach) {
+        damagePlayer(player, attack.damage);
+      }
+
+      // The bomber kills itself; `damageEnemy` drops the shard and emits onKill.
+      damageEnemy(world, enemy.entity, enemy.entity.hp);
+      return;
+    }
+    case 'blink': {
+      spawnEffect(world, {
+        x: enemy.entity.x,
+        y: enemy.entity.y,
+        radius: enemy.entity.radius + 10,
+        color: 'echo',
+        duration: 0.25,
+      });
+
+      enemy.entity.x = clampToArena(enemy.targetX, enemy.entity.radius, world.arenaWidth);
+      enemy.entity.y = clampToArena(enemy.targetY, enemy.entity.radius, world.arenaHeight);
+
+      spawnEffect(world, {
+        x: enemy.entity.x,
+        y: enemy.entity.y,
+        radius: enemy.entity.radius + 10,
+        color: 'echo',
+        duration: 0.25,
+      });
+      break;
+    }
+    case 'slam': {
+      const dx = player.entity.x - enemy.entity.x;
+      const dy = player.entity.y - enemy.entity.y;
+      const reach = attack.radius + player.entity.radius;
+
+      spawnEffect(world, {
+        x: enemy.entity.x,
+        y: enemy.entity.y,
+        radius: attack.radius,
+        color: 'danger',
+        duration: 0.35,
+      });
+
+      if (dx * dx + dy * dy <= reach * reach) {
+        damagePlayer(player, attack.damage);
+      }
+      break;
+    }
+  }
+
+  enemy.phase = 'chase';
+  enemy.phaseFor = 0;
+  enemy.windupTotal = 0;
+  enemy.attackCooldownFor = cooldownOf(enemy.definition);
+}
+
 /**
- * Steer every enemy straight at the player, normalised to its chase speed.
+ * Steer every enemy and drive its telegraphed attack.
  *
- * This is intentionally simple for task 1.4; separation, attack patterns and
- * telegraphs come with the biome content (2.7). Without a live player the
- * enemies stand still instead of drifting.
+ * Chasers head straight at the player. Skirmishers keep `preferredRange` and
+ * strafe. Attackers freeze during a danger-coloured wind-up, then fire, charge,
+ * blink, explode or slam. Without a live player nothing moves and no attack
+ * resolves, which keeps death screens and bot timeouts stable.
  */
 export function updateEnemies(world: World): void {
   const player = world.player;
@@ -128,8 +370,9 @@ export function updateEnemies(world: World): void {
   }
 
   const target = player.entity;
+  const dt = world.fixedStep;
 
-  for (const enemy of world.enemies) {
+  for (const enemy of [...world.enemies]) {
     if (!enemy.entity.active) {
       continue;
     }
@@ -138,16 +381,87 @@ export function updateEnemies(world: World): void {
     const dy = target.y - enemy.entity.y;
     const distance = Math.hypot(dx, dy);
 
+    if (enemy.phase === 'windup') {
+      enemy.entity.vx = 0;
+      enemy.entity.vy = 0;
+      enemy.phaseFor -= dt;
+
+      if (enemy.phaseFor <= TIMER_EPSILON) {
+        resolveAttack(world, enemy);
+      }
+
+      continue;
+    }
+
+    if (enemy.phase === 'charge') {
+      const charge = enemy.definition.attack;
+
+      if (charge?.kind !== 'charge') {
+        enemy.phase = 'chase';
+        enemy.phaseFor = 0;
+        enemy.entity.vx = 0;
+        enemy.entity.vy = 0;
+        continue;
+      }
+
+      enemy.phaseFor -= dt;
+
+      if (enemy.phaseFor > TIMER_EPSILON) {
+        enemy.entity.vx = enemy.chargeX * charge.speed;
+        enemy.entity.vy = enemy.chargeY * charge.speed;
+      } else {
+        enemy.phase = 'chase';
+        enemy.phaseFor = 0;
+        enemy.entity.vx = 0;
+        enemy.entity.vy = 0;
+      }
+
+      continue;
+    }
+
     if (distance === 0) {
       enemy.entity.vx = 0;
       enemy.entity.vy = 0;
       continue;
     }
 
-    const speed = enemy.speed * statusSpeedMultiplier(enemy.statuses);
+    enemy.attackCooldownFor = Math.max(0, enemy.attackCooldownFor - dt);
+    enemy.facing = Math.atan2(dy, dx);
 
-    enemy.entity.vx = (dx / distance) * speed;
-    enemy.entity.vy = (dy / distance) * speed;
+    const attack = enemy.definition.attack;
+
+    if (
+      attack !== undefined &&
+      enemy.attackCooldownFor <= TIMER_EPSILON &&
+      distance <= attack.range
+    ) {
+      beginWindup(world, enemy, dx, dy);
+      continue;
+    }
+
+    const dirX = dx / distance;
+    const dirY = dy / distance;
+    const preferredRange = enemy.definition.preferredRange;
+    let moveX = dirX;
+    let moveY = dirY;
+    let speed = enemy.speed;
+
+    if (attack?.kind === 'projectile' && preferredRange !== undefined) {
+      if (distance < preferredRange - 60) {
+        moveX = -dirX;
+        moveY = -dirY;
+      } else if (distance <= preferredRange + 60) {
+        const strafeSign = enemy.entity.id % 2 === 0 ? 1 : -1;
+
+        moveX = -dirY * strafeSign;
+        moveY = dirX * strafeSign;
+        speed *= 0.45;
+      }
+    }
+
+    speed *= statusSpeedMultiplier(enemy.statuses);
+    enemy.entity.vx = moveX * speed;
+    enemy.entity.vy = moveY * speed;
   }
 }
 
@@ -182,7 +496,7 @@ export function updateEnemyContacts(world: World): void {
       continue;
     }
 
-    const dealt = damagePlayer(player, enemyDefinitions[enemy.kind].contactDamage);
+    const dealt = damagePlayer(player, enemy.definition.contactDamage);
 
     if (dealt > 0) {
       player.invulnerableFor = Math.max(
@@ -199,6 +513,9 @@ export interface DamageEnemyOptions {
   readonly sourceId?: number | null;
   /** Tags of the damage source, copied into the kill event. */
   readonly tags?: readonly ContentTag[];
+  /** Origin of the hit, used for the shield's frontal check. */
+  readonly sourceX?: number;
+  readonly sourceY?: number;
 }
 
 /**
@@ -207,6 +524,9 @@ export interface DamageEnemyOptions {
  * Returns the damage actually taken (0 when the target is dead or not an enemy
  * of this world). A lethal hit despawns the enemy, drops one shard and emits
  * `onKill` with a primitive snapshot, so triggers never touch a recycled body.
+ *
+ * A shieldbearer reduces damage whose origin lies in its facing hemisphere.
+ * Damage-over-time and area blasts pass no source point and always land fully.
  */
 export function damageEnemy(
   world: World,
@@ -228,8 +548,20 @@ export function damageEnemy(
     return 0;
   }
 
+  let applied = amount;
+  const reduction = enemy.definition.shieldReduction;
+
+  if (reduction !== undefined && options.sourceX !== undefined && options.sourceY !== undefined) {
+    const incoming = Math.atan2(options.sourceY - entity.y, options.sourceX - entity.x);
+    const delta = Math.abs(normalizeAngle(incoming - enemy.facing));
+
+    if (delta <= Math.PI / 2) {
+      applied = amount * (1 - reduction);
+    }
+  }
+
   const before = entity.hp;
-  const after = Math.max(0, before - amount);
+  const after = Math.max(0, before - applied);
 
   entity.hp = after;
 

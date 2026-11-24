@@ -33,3 +33,9 @@ export const game = new Phaser.Game({
   pixelArt: true,
   scene: sceneOrder.map((key) => sceneClasses[key]),
 });
+
+// Development-only handle for visual smoke checks and the browser console.
+// `import.meta.env.DEV` is statically replaced, so production builds drop it.
+if (import.meta.env.DEV) {
+  (window as Window & { __echoGame?: Phaser.Game }).__echoGame = game;
+}

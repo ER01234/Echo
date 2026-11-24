@@ -517,6 +517,54 @@ function checkWeapon(issues: ContentIssue[], path: string, weapon: WeaponDefinit
   }
 }
 
+function checkAttack(
+  issues: ContentIssue[],
+  path: string,
+  attack: EnemyDefinition['attack'],
+): void {
+  if (attack === undefined) {
+    return;
+  }
+
+  switch (attack.kind) {
+    case 'projectile':
+      checkNumber(issues, `${path}.range`, attack.range, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.telegraph`, attack.telegraph, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.cooldown`, attack.cooldown, { min: 0 });
+      checkNumber(issues, `${path}.speed`, attack.speed, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.radius`, attack.radius, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.damage`, attack.damage, { min: 0 });
+      checkNumber(issues, `${path}.lifetime`, attack.lifetime, { min: 0, exclusiveMin: true });
+      break;
+    case 'charge':
+      checkNumber(issues, `${path}.range`, attack.range, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.telegraph`, attack.telegraph, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.cooldown`, attack.cooldown, { min: 0 });
+      checkNumber(issues, `${path}.speed`, attack.speed, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.duration`, attack.duration, { min: 0, exclusiveMin: true });
+      break;
+    case 'explode':
+      checkNumber(issues, `${path}.range`, attack.range, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.telegraph`, attack.telegraph, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.radius`, attack.radius, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.damage`, attack.damage, { min: 0 });
+      break;
+    case 'blink':
+      checkNumber(issues, `${path}.range`, attack.range, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.telegraph`, attack.telegraph, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.cooldown`, attack.cooldown, { min: 0 });
+      checkNumber(issues, `${path}.distance`, attack.distance, { min: 0 });
+      break;
+    case 'slam':
+      checkNumber(issues, `${path}.range`, attack.range, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.telegraph`, attack.telegraph, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.cooldown`, attack.cooldown, { min: 0 });
+      checkNumber(issues, `${path}.radius`, attack.radius, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.damage`, attack.damage, { min: 0 });
+      break;
+  }
+}
+
 function checkEnemy(issues: ContentIssue[], path: string, enemy: EnemyDefinition): void {
   checkText(issues, `${path}.name`, enemy.name);
 
@@ -528,6 +576,26 @@ function checkEnemy(issues: ContentIssue[], path: string, enemy: EnemyDefinition
   checkNumber(issues, `${path}.speed`, enemy.speed, { min: 0 });
   checkNumber(issues, `${path}.radius`, enemy.radius, { min: 0, exclusiveMin: true });
   checkNumber(issues, `${path}.contactDamage`, enemy.contactDamage, { min: 0 });
+
+  if (typeof enemy.color !== 'string' || !(enemy.color in palette)) {
+    issues.push({
+      path: `${path}.color`,
+      message: `unknown palette colour ${String(enemy.color)}`,
+    });
+  }
+
+  if (enemy.shieldReduction !== undefined) {
+    checkNumber(issues, `${path}.shieldReduction`, enemy.shieldReduction, {
+      min: 0,
+      max: 1,
+    });
+  }
+
+  if (enemy.preferredRange !== undefined) {
+    checkNumber(issues, `${path}.preferredRange`, enemy.preferredRange, { min: 0 });
+  }
+
+  checkAttack(issues, `${path}.attack`, enemy.attack);
 }
 
 function checkBiome(
@@ -567,6 +635,43 @@ function checkBiome(
 
       if (enemies[enemyId] === undefined) {
         issues.push({ path: itemPath, message: `unknown enemy "${enemyId}"` });
+      }
+    });
+  }
+
+  if (!Array.isArray(biome.eliteIds)) {
+    issues.push({ path: `${path}.eliteIds`, message: 'must be an array of enemy ids' });
+  } else {
+    const eliteIds: readonly unknown[] = biome.eliteIds;
+    const seenElites = new Set<string>();
+
+    eliteIds.forEach((eliteId, index) => {
+      const itemPath = `${path}.eliteIds[${index}]`;
+
+      if (typeof eliteId !== 'string' || eliteId.trim() === '') {
+        issues.push({ path: itemPath, message: 'must be a non-empty enemy id' });
+        return;
+      }
+
+      if (seenElites.has(eliteId)) {
+        issues.push({ path: itemPath, message: `duplicate elite "${eliteId}"` });
+        return;
+      }
+
+      seenElites.add(eliteId);
+
+      const elite = enemies[eliteId];
+
+      if (elite === undefined) {
+        issues.push({ path: itemPath, message: `unknown enemy "${eliteId}"` });
+        return;
+      }
+
+      if (elite.role !== 'elite') {
+        issues.push({
+          path: itemPath,
+          message: `enemy "${eliteId}" must have role "elite"`,
+        });
       }
     });
   }

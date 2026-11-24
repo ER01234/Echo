@@ -22,6 +22,7 @@ describe('sim layer purity', () => {
       'choice.ts',
       'damage.ts',
       'effects.ts',
+      'enemy-projectile.ts',
       'enemy.ts',
       'entity.ts',
       'fireball.ts',

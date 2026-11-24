@@ -4,7 +4,7 @@ import { roomConfig } from '../../src/data/room';
 import { simConfig } from '../../src/data/sim';
 import { createPlayer, damagePlayer } from '../../src/sim/player';
 import { spawnEnemyRing } from '../../src/sim/enemy';
-import { createRoom, generateWave } from '../../src/sim/room';
+import { createRoom, generateWave, waveCount } from '../../src/sim/room';
 import { World } from '../../src/sim/world';
 
 const DT = simConfig.fixedStep;
@@ -24,12 +24,31 @@ function stepSeconds(world: World, seconds: number): void {
 describe('generateWave', () => {
   it('builds the configured number of waves on the arena ring', () => {
     const plan = generateWave(0, 42);
+    const kinds = plan.spawns.flatMap((wave) => wave.groups.map((group) => group.kind));
 
     expect(plan.durationSeconds).toBe(roomConfig.durationSeconds);
     expect(plan.maxAlive).toBe(roomConfig.maxAlive);
     expect(plan.spawns).toHaveLength(8);
-    expect(plan.spawns.every((wave) => wave.kind === 'crawler')).toBe(true);
-    expect(plan.spawns.every((wave) => wave.count > 0)).toBe(true);
+    expect(kinds).toEqual(
+      expect.arrayContaining(['crawler', 'rat', 'archer', 'shieldbearer', 'bomber', 'ghost']),
+    );
+    expect(kinds).toContain('ruinWarden');
+    expect(
+      plan.spawns.every((wave) =>
+        wave.groups.every((group) => Number.isInteger(group.count) && group.count > 0),
+      ),
+    ).toBe(true);
+  });
+
+  it('puts exactly one elite in the configured wave', () => {
+    const plan = generateWave(0, 42);
+    const eliteWaves = plan.spawns
+      .map((wave, index) => ({ wave, index }))
+      .filter(({ wave }) => wave.groups.some((group) => group.kind === 'ruinWarden'));
+
+    expect(eliteWaves).toHaveLength(1);
+    expect(eliteWaves[0]?.index).toBe(roomConfig.eliteWaveIndex);
+    expect(eliteWaves[0]?.wave.groups.find((group) => group.kind === 'ruinWarden')?.count).toBe(1);
   });
 
   it('schedules waves in ascending order inside the room duration', () => {
@@ -48,7 +67,7 @@ describe('generateWave', () => {
     const plan = generateWave(0, 42);
 
     for (let i = 1; i < plan.spawns.length; i += 1) {
-      expect(plan.spawns[i].count).toBeGreaterThan(plan.spawns[i - 1].count);
+      expect(waveCount(plan.spawns[i])).toBeGreaterThan(waveCount(plan.spawns[i - 1]));
     }
   });
 
@@ -104,13 +123,13 @@ describe('room lifecycle', () => {
 
     stepSeconds(world, 1);
 
-    expect(world.enemies).toHaveLength(room.plan.spawns[0].count);
+    expect(world.enemies).toHaveLength(waveCount(room.plan.spawns[0]));
   });
 
   it('spawns every wave over the room duration', () => {
     const world = makeWorld();
     const room = createRoom(world);
-    const expected = room.plan.spawns.reduce((total, wave) => total + wave.count, 0);
+    const expected = room.plan.spawns.reduce((total, wave) => total + waveCount(wave), 0);
 
     stepSeconds(world, roomConfig.durationSeconds);
 

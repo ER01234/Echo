@@ -4,6 +4,8 @@ import type { EffectState } from './effects';
 import { updateEffects } from './effects';
 import type { EnemyState } from './enemy';
 import { updateEnemies, updateEnemyContacts } from './enemy';
+import type { EnemyProjectileState } from './enemy-projectile';
+import { updateEnemyProjectiles } from './enemy-projectile';
 import type { Entity, SpawnableKind } from './entity';
 import { Team } from './entity';
 import { SpatialGrid } from './grid';
@@ -117,6 +119,9 @@ export class World {
 
   /** In-flight player projectiles. */
   readonly projectiles: ProjectileState[] = [];
+
+  /** In-flight enemy projectiles; resolve against the player only. */
+  readonly enemyProjectiles: EnemyProjectileState[] = [];
 
   /** Shards dropped by dead enemies; collection arrives in task 1.6. */
   readonly shards: ShardState[] = [];
@@ -291,6 +296,7 @@ export class World {
     this.integrateBodies();
     this.rebuildGrid();
     updateProjectiles(this);
+    updateEnemyProjectiles(this);
     updateEnemyContacts(this);
     updateEffects(this);
   }

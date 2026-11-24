@@ -97,6 +97,13 @@ const testBoss: EnemyDefinition = {
   role: 'boss',
 };
 
+const testElite: EnemyDefinition = {
+  ...testEnemy,
+  id: 'testElite',
+  name: 'Тестовый элитный',
+  role: 'elite',
+};
+
 function brokenEnemy(overrides: Partial<Record<keyof EnemyDefinition, unknown>>): EnemyDefinition {
   return { ...testEnemy, ...overrides } as unknown as EnemyDefinition;
 }
@@ -106,6 +113,7 @@ const testBiome: BiomeDefinition = {
   name: 'Тестовый биом',
   theme: 'Тестовая тема',
   enemyIds: ['crawler'],
+  eliteIds: [],
   bossId: null,
 };
 
@@ -116,6 +124,7 @@ function brokenBiome(overrides: Partial<Record<keyof BiomeDefinition, unknown>>)
 const testEnemies: Readonly<Record<string, EnemyDefinition>> = {
   ...enemyDefinitions,
   testBoss,
+  testElite,
 };
 
 function biomeDatabase(biome: BiomeDefinition): ContentDatabase {
@@ -569,9 +578,9 @@ describe('enemy validation', () => {
     },
     {
       name: 'an unknown role',
-      enemy: brokenEnemy({ role: 'elite' }),
+      enemy: brokenEnemy({ role: 'ethereal' }),
       path: 'enemies.testCrawler.role',
-      message: 'unknown enemy role elite',
+      message: 'unknown enemy role ethereal',
     },
     {
       name: 'zero hp',
@@ -597,6 +606,33 @@ describe('enemy validation', () => {
       path: 'enemies.testCrawler.contactDamage',
       message: 'must be >= 0',
     },
+    {
+      name: 'an unknown palette colour',
+      enemy: brokenEnemy({ color: 'neon' }),
+      path: 'enemies.testCrawler.color',
+      message: 'unknown palette colour neon',
+    },
+    {
+      name: 'a shield reduction above one',
+      enemy: brokenEnemy({ shieldReduction: 2 }),
+      path: 'enemies.testCrawler.shieldReduction',
+      message: 'must be <= 1',
+    },
+    {
+      name: 'an attack without a telegraph',
+      enemy: brokenEnemy({
+        attack: {
+          kind: 'slam',
+          range: 100,
+          telegraph: 0,
+          cooldown: 2,
+          radius: 80,
+          damage: 10,
+        },
+      }),
+      path: 'enemies.testCrawler.attack.telegraph',
+      message: 'must be > 0',
+    },
   ];
 
   for (const testCase of brokenEnemies) {
@@ -616,6 +652,10 @@ describe('biome validation', () => {
 
   it('accepts a boss that exists and has the boss role', () => {
     expect(findContentIssues(biomeDatabase(brokenBiome({ bossId: 'testBoss' })))).toEqual([]);
+  });
+
+  it('accepts an elite that exists and has the elite role', () => {
+    expect(findContentIssues(biomeDatabase(brokenBiome({ eliteIds: ['testElite'] })))).toEqual([]);
   });
 
   const brokenBiomes: ReadonlyArray<{
@@ -644,15 +684,33 @@ describe('biome validation', () => {
     },
     {
       name: 'an unknown enemy',
-      biome: brokenBiome({ enemyIds: ['ghost'] }),
+      biome: brokenBiome({ enemyIds: ['unknownEnemy'] }),
       path: 'biomes.testBiome.enemyIds[0]',
-      message: 'unknown enemy "ghost"',
+      message: 'unknown enemy "unknownEnemy"',
     },
     {
       name: 'a duplicate enemy',
       biome: brokenBiome({ enemyIds: ['crawler', 'crawler'] }),
       path: 'biomes.testBiome.enemyIds[1]',
       message: 'duplicate enemy "crawler"',
+    },
+    {
+      name: 'an unknown elite',
+      biome: brokenBiome({ eliteIds: ['missingElite'] }),
+      path: 'biomes.testBiome.eliteIds[0]',
+      message: 'unknown enemy "missingElite"',
+    },
+    {
+      name: 'a duplicate elite',
+      biome: brokenBiome({ eliteIds: ['testElite', 'testElite'] }),
+      path: 'biomes.testBiome.eliteIds[1]',
+      message: 'duplicate elite "testElite"',
+    },
+    {
+      name: 'a normal enemy in the elite list',
+      biome: brokenBiome({ eliteIds: ['crawler'] }),
+      path: 'biomes.testBiome.eliteIds[0]',
+      message: 'enemy "crawler" must have role "elite"',
     },
     {
       name: 'a missing boss',
@@ -684,10 +742,15 @@ describe('biome validation', () => {
 });
 
 describe('shipped content links', () => {
-  it('keeps every biome enemy and boss resolvable', () => {
+  it('keeps every biome enemy, elite and boss resolvable', () => {
     for (const biome of Object.values(biomeDefinitions)) {
       for (const enemyId of biome.enemyIds) {
         expect(enemyDefinitions[enemyId], `${biome.id} references ${enemyId}`).toBeDefined();
+      }
+
+      for (const eliteId of biome.eliteIds) {
+        expect(enemyDefinitions[eliteId], `${biome.id} references elite ${eliteId}`).toBeDefined();
+        expect(enemyDefinitions[eliteId].role).toBe('elite');
       }
 
       if (biome.bossId !== null) {

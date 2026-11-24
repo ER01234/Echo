@@ -1,14 +1,21 @@
+import type { BiomeDefinition, BiomeId } from '../data/biomes';
+import { biomeDefinitions } from '../data/biomes';
 import type { EnemyId } from '../data/enemies';
-import { roomConfig } from '../data/room';
+import { roomConfig, waveRecipes } from '../data/room';
 import { spawnEnemyRing } from './enemy';
 import { Rng } from './rng';
 import type { World } from './world';
 
-/** One scheduled wave: `count` enemies of `kind` at `at` seconds. */
+/** One group of enemies inside a wave. */
+export interface EnemyGroup {
+  readonly kind: EnemyId;
+  readonly count: number;
+}
+
+/** One scheduled wave: its groups spawn together at `at` seconds. */
 export interface WaveSpawn {
   readonly at: number;
-  readonly count: number;
-  readonly kind: EnemyId;
+  readonly groups: readonly EnemyGroup[];
 }
 
 /** Deterministic room layout generated from a seed. */
@@ -35,6 +42,47 @@ const ROOM_SEED_STRIDE = 7919;
 const ROOM_SEED_SALT = 0x9e3779b9;
 const UINT32 = 0x100000000;
 
+/** Total number of enemies in a wave, including the elite. */
+export function waveCount(wave: WaveSpawn): number {
+  return wave.groups.reduce((total, group) => total + group.count, 0);
+}
+
+/**
+ * Split a wave size between the recipe's enemy kinds.
+ *
+ * Shares are normalised and floored; the remainder goes to the last entry, so
+ * the split is deterministic and never loses or invents an enemy. Kinds that
+ * round down to zero are omitted, which keeps early waves readable.
+ */
+function distributeGroups(count: number, waveIndex: number, biome: BiomeDefinition): EnemyGroup[] {
+  const recipe = waveRecipes[Math.min(waveIndex, waveRecipes.length - 1)];
+  const totalShare = recipe.reduce((total, entry) => total + entry.share, 0);
+  const groups: EnemyGroup[] = [];
+  let remaining = count;
+
+  recipe.forEach((entry, index) => {
+    const share = totalShare > 0 ? entry.share / totalShare : 0;
+    const groupCount = index === recipe.length - 1 ? remaining : Math.floor(count * share);
+
+    if (groupCount > 0) {
+      groups.push({ kind: entry.kind, count: groupCount });
+      remaining -= groupCount;
+    }
+  });
+
+  if (groups.length === 0) {
+    groups.push({ kind: 'crawler', count });
+  }
+
+  if (waveIndex === roomConfig.eliteWaveIndex) {
+    for (const eliteId of biome.eliteIds) {
+      groups.push({ kind: eliteId, count: 1 });
+    }
+  }
+
+  return groups;
+}
+
 /**
  * Build the wave table for one room.
  *
@@ -42,13 +90,23 @@ const UINT32 = 0x100000000;
  * produces the same room and different seeds feel different. The plan is pure:
  * it does not touch the world or its RNG.
  */
-export function generateWave(roomIndex: number, seed: number): WavePlan {
+export function generateWave(
+  roomIndex: number,
+  seed: number,
+  biomeId: BiomeId = 'ruins',
+): WavePlan {
   if (!Number.isInteger(roomIndex) || roomIndex < 0) {
     throw new Error(`Room index must be a non-negative integer, got ${roomIndex}`);
   }
 
   if (!Number.isFinite(seed)) {
     throw new Error(`Room seed must be finite, got ${seed}`);
+  }
+
+  const biome = biomeDefinitions[biomeId];
+
+  if (biome === undefined) {
+    throw new Error(`Unknown biome "${biomeId}"`);
   }
 
   const rng = new Rng((seed + roomIndex * ROOM_SEED_STRIDE + ROOM_SEED_SALT) % UINT32);
@@ -68,7 +126,10 @@ export function generateWave(roomIndex: number, seed: number): WavePlan {
       index * roomConfig.countGrowth +
       rng.int(0, roomConfig.countJitter + 1);
 
-    spawns.push({ at, count: Math.max(0, jitteredCount), kind: 'crawler' });
+    spawns.push({
+      at,
+      groups: distributeGroups(Math.max(0, jitteredCount), index, biome),
+    });
   }
 
   return {
@@ -127,13 +188,15 @@ export function updateRoom(world: World): void {
 
     room.nextSpawn += 1;
 
-    const freeSlots = room.plan.maxAlive - world.enemies.length;
+    for (const group of wave.groups) {
+      const freeSlots = room.plan.maxAlive - world.enemies.length;
 
-    if (freeSlots <= 0) {
-      continue;
+      if (freeSlots <= 0) {
+        break;
+      }
+
+      spawnEnemyRing(world, group.kind, Math.min(group.count, freeSlots));
     }
-
-    spawnEnemyRing(world, wave.kind, Math.min(wave.count, freeSlots));
   }
 
   if (room.elapsed >= room.plan.durationSeconds - 1e-6) {

@@ -193,6 +193,8 @@ export function updateProjectiles(world: World): void {
       const dealt = damageEnemy(world, target, projectile.damage, {
         sourceId: projectile.entity.id,
         tags: projectile.tags,
+        sourceX: projectile.entity.x,
+        sourceY: projectile.entity.y,
       });
 
       if (dealt > 0) {

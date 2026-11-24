@@ -29,6 +29,7 @@ import { Hud } from './Hud';
 import { UpgradeChoice } from './UpgradeChoice';
 
 const PROJECTILE_POOL_SIZE = 64;
+const ENEMY_PROJECTILE_POOL_SIZE = 64;
 const SHARD_POOL_SIZE = 256;
 const SUMMON_POOL_SIZE = 4;
 const PUDDLE_POOL_SIZE = 32;
@@ -41,6 +42,7 @@ const colors = {
   line: Phaser.Display.Color.HexStringToColor(palette.line).color,
   shock: Phaser.Display.Color.HexStringToColor(palette.shock).color,
   steel: Phaser.Display.Color.HexStringToColor(palette.steel).color,
+  danger: Phaser.Display.Color.HexStringToColor(palette.danger).color,
   shard: Phaser.Display.Color.HexStringToColor(palette.shard).color,
 };
 
@@ -97,7 +99,9 @@ export class GameScene extends Phaser.Scene {
   private playerCore!: Phaser.GameObjects.Arc;
   private enemyCircles: Phaser.GameObjects.Arc[] = [];
   private statusRings: Phaser.GameObjects.Arc[] = [];
+  private telegraphGraphics!: Phaser.GameObjects.Graphics;
   private projectileCircles: Phaser.GameObjects.Arc[] = [];
+  private enemyProjectileCircles: Phaser.GameObjects.Arc[] = [];
   private shardCircles: Phaser.GameObjects.Arc[] = [];
   private summonCircles: Phaser.GameObjects.Arc[] = [];
   private puddleCircles: Phaser.GameObjects.Arc[] = [];
@@ -153,7 +157,9 @@ export class GameScene extends Phaser.Scene {
     this.drawArena();
     this.createEnemyPool();
     this.createStatusPool();
+    this.telegraphGraphics = this.add.graphics().setDepth(6);
     this.createProjectilePool();
+    this.createEnemyProjectilePool();
     this.createShardPool();
     this.createSummonPool();
     this.createPuddlePool();
@@ -197,12 +203,14 @@ export class GameScene extends Phaser.Scene {
     this.playerRing.setPosition(entity.x, entity.y).setStrokeStyle(3, ringColor);
     this.playerCore.setPosition(entity.x, entity.y);
 
-    this.syncPool(this.enemyCircles, this.world.enemies);
+    this.syncEnemies();
     this.syncStatuses();
+    this.syncTelegraphs();
     this.syncPuddles();
     this.syncPool(this.summonCircles, this.world.summons);
     this.syncOrbits();
     this.syncProjectiles();
+    this.syncEnemyProjectiles();
     this.syncPool(this.shardCircles, this.world.shards);
     this.syncEffects();
     this.hud.update(this.world);
@@ -261,6 +269,32 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Mirror every enemy with its type colour, radius and elite outline. */
+  private syncEnemies(): void {
+    for (let i = 0; i < this.enemyCircles.length; i += 1) {
+      const circle = this.enemyCircles[i];
+
+      if (i >= this.world.enemies.length) {
+        if (circle.visible) {
+          circle.setVisible(false);
+        }
+
+        continue;
+      }
+
+      const enemy = this.world.enemies[i];
+      const definition = enemy.definition;
+      const fading = enemy.phase === 'windup' && definition.attack?.kind === 'blink' ? 0.35 : 0.9;
+
+      circle
+        .setPosition(enemy.entity.x, enemy.entity.y)
+        .setRadius(enemy.entity.radius)
+        .setFillStyle(toColor(palette[definition.color]), fading)
+        .setStrokeStyle(definition.role === 'elite' ? 3 : 0, colors.shard, 0.9)
+        .setVisible(true);
+    }
+  }
+
   /** One transparent ring per enemy slot, tinted by its dominant status. */
   private createStatusPool(): void {
     this.statusRings = [];
@@ -303,7 +337,11 @@ export class GameScene extends Phaser.Scene {
         palette[statusDefinitions[status].color],
       ).color;
 
-      ring.setPosition(enemy.entity.x, enemy.entity.y).setStrokeStyle(2, color).setVisible(true);
+      ring
+        .setPosition(enemy.entity.x, enemy.entity.y)
+        .setRadius(enemy.entity.radius + 4)
+        .setStrokeStyle(2, color)
+        .setVisible(true);
     }
   }
 
@@ -317,6 +355,92 @@ export class GameScene extends Phaser.Scene {
         .setVisible(false);
 
       this.projectileCircles.push(circle);
+    }
+  }
+
+  /**
+   * Draw every active wind-up as a danger-coloured warning.
+   *
+   * The graphic is rebuilt from scratch each frame: it is the only reliable way
+   * to show a circle that changes radius and a line whose alpha grows as the
+   * attack becomes imminent. Only a handful of enemies are ever winding up.
+   */
+  private syncTelegraphs(): void {
+    const graphics = this.telegraphGraphics;
+
+    graphics.clear();
+
+    for (const enemy of this.world.enemies) {
+      const attack = enemy.definition.attack;
+
+      if (enemy.phase !== 'windup' || attack === undefined) {
+        continue;
+      }
+
+      const progress = Math.min(
+        1,
+        Math.max(0, 1 - enemy.phaseFor / Math.max(enemy.windupTotal, 0.0001)),
+      );
+      const alpha = 0.35 + progress * 0.55;
+      const x = enemy.entity.x;
+      const y = enemy.entity.y;
+
+      graphics.lineStyle(2, colors.danger, alpha);
+
+      switch (attack.kind) {
+        case 'projectile':
+          graphics.lineBetween(x, y, enemy.targetX, enemy.targetY);
+          graphics.fillStyle(colors.danger, alpha);
+          graphics.fillCircle(enemy.targetX, enemy.targetY, 5);
+          break;
+        case 'charge':
+          graphics.lineBetween(x, y, enemy.targetX, enemy.targetY);
+          break;
+        case 'explode':
+        case 'slam':
+          graphics.strokeCircle(x, y, attack.radius);
+          graphics.fillStyle(colors.danger, 0.08 + progress * 0.12);
+          graphics.fillCircle(x, y, attack.radius);
+          break;
+        case 'blink':
+          graphics.strokeCircle(enemy.targetX, enemy.targetY, enemy.entity.radius + 8);
+          graphics.lineBetween(x, y, enemy.targetX, enemy.targetY);
+          break;
+      }
+    }
+  }
+
+  private createEnemyProjectilePool(): void {
+    this.enemyProjectileCircles = [];
+
+    for (let i = 0; i < ENEMY_PROJECTILE_POOL_SIZE; i += 1) {
+      const circle = this.add.circle(0, 0, 1, colors.danger, 1).setDepth(7).setVisible(false);
+
+      this.enemyProjectileCircles.push(circle);
+    }
+  }
+
+  private syncEnemyProjectiles(): void {
+    const projectiles = this.world.enemyProjectiles;
+
+    for (let i = 0; i < this.enemyProjectileCircles.length; i += 1) {
+      const circle = this.enemyProjectileCircles[i];
+
+      if (i >= projectiles.length) {
+        if (circle.visible) {
+          circle.setVisible(false);
+        }
+
+        continue;
+      }
+
+      const projectile = projectiles[i];
+
+      circle
+        .setPosition(projectile.entity.x, projectile.entity.y)
+        .setRadius(projectile.entity.radius)
+        .setFillStyle(toColor(palette[projectile.color]), 1)
+        .setVisible(true);
     }
   }
 
