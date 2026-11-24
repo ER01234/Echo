@@ -60,9 +60,7 @@ const testWeapon: WeaponDefinition = {
   name: 'Тестовый жезл',
 };
 
-function brokenWeapon(
-  overrides: Partial<Record<keyof WeaponDefinition, unknown>>,
-): WeaponDefinition {
+function brokenWeapon(overrides: Partial<Record<string, unknown>>): WeaponDefinition {
   return { ...testWeapon, ...overrides } as unknown as WeaponDefinition;
 }
 

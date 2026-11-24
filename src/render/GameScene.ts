@@ -7,9 +7,11 @@ import { playerConfig, playerStats } from '../data/player';
 import { simConfig } from '../data/sim';
 import { statusDefinitions } from '../data/statuses';
 import { uiFont } from '../data/typography';
-import type { UpgradeDefinition } from '../data/upgrades';
-import { weaponDefinitions } from '../data/weapons';
+import { startingWeaponId, weaponDefinitions } from '../data/weapons';
+import type { WeaponDefinition, WeaponId } from '../data/weapons';
 import type { Entity } from '../sim/entity';
+import { createRoomChoice } from '../sim/choice';
+import type { ChoiceCard } from '../sim/choice';
 import type { InputState } from '../sim/input';
 import type { PlayerState } from '../sim/player';
 import { createPlayer, isPlayerInvulnerable } from '../sim/player';
@@ -17,7 +19,8 @@ import { createRoom } from '../sim/room';
 import { StatBlock } from '../sim/stat-block';
 import { dominantStatus } from '../sim/status';
 import { TagCounter } from '../sim/tags';
-import { applyUpgrade, createUpgradeChoice } from '../sim/upgrade';
+import { applyUpgrade } from '../sim/upgrade';
+import { equipWeapon, orbitBladePositions } from '../sim/weapon';
 import { World } from '../sim/world';
 import { isDebugEnabled } from '../ui/debug-flag';
 import { DebugOverlay } from './DebugOverlay';
@@ -26,6 +29,10 @@ import { UpgradeChoice } from './UpgradeChoice';
 
 const PROJECTILE_POOL_SIZE = 64;
 const SHARD_POOL_SIZE = 256;
+const SUMMON_POOL_SIZE = 4;
+const PUDDLE_POOL_SIZE = 32;
+const EFFECT_POOL_SIZE = 64;
+const ORBIT_POOL_SIZE = 8;
 
 const colors = {
   echo: Phaser.Display.Color.HexStringToColor(palette.echo).color,
@@ -35,6 +42,10 @@ const colors = {
   steel: Phaser.Display.Color.HexStringToColor(palette.steel).color,
   shard: Phaser.Display.Color.HexStringToColor(palette.shard).color,
 };
+
+function toColor(css: string): number {
+  return Phaser.Display.Color.HexStringToColor(css).color;
+}
 
 const DEATH_TITLE_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
   fontFamily: uiFont.stack,
@@ -63,6 +74,7 @@ interface ControlKeys {
 interface GameSceneData {
   readonly stats?: StatBlock;
   readonly tags?: TagCounter;
+  readonly weaponIds?: readonly WeaponId[];
   readonly hp?: number;
   readonly shards?: number;
   readonly roomIndex?: number;
@@ -86,6 +98,10 @@ export class GameScene extends Phaser.Scene {
   private statusRings: Phaser.GameObjects.Arc[] = [];
   private projectileCircles: Phaser.GameObjects.Arc[] = [];
   private shardCircles: Phaser.GameObjects.Arc[] = [];
+  private summonCircles: Phaser.GameObjects.Arc[] = [];
+  private puddleCircles: Phaser.GameObjects.Arc[] = [];
+  private effectRings: Phaser.GameObjects.Arc[] = [];
+  private orbitBlades: Phaser.GameObjects.Arc[] = [];
   private hud!: Hud;
   private debugOverlay: DebugOverlay | null = null;
   private keys!: ControlKeys;
@@ -103,8 +119,10 @@ export class GameScene extends Phaser.Scene {
     this.world = new World({ seed: simConfig.defaultRunSeed });
 
     const stats = data.stats ?? new StatBlock(playerStats);
-    const tags = data.tags ?? new TagCounter([weaponDefinitions.sparkWand.tag]);
-    const player = createPlayer(this.world, { stats, tags });
+    const weapons = data.weaponIds ?? [startingWeaponId];
+    const tags =
+      data.tags ?? new TagCounter(weapons.map((weaponId) => weaponDefinitions[weaponId].tag));
+    const player = createPlayer(this.world, { stats, tags, weapons });
 
     if (player === null) {
       throw new Error('GameScene could not spawn the player');
@@ -135,6 +153,10 @@ export class GameScene extends Phaser.Scene {
     this.createStatusPool();
     this.createProjectilePool();
     this.createShardPool();
+    this.createSummonPool();
+    this.createPuddlePool();
+    this.createEffectPool();
+    this.createOrbitPool();
 
     this.playerRing = this.add
       .circle(player.entity.x, player.entity.y, playerConfig.radius, colors.echo, 0.18)
@@ -175,8 +197,12 @@ export class GameScene extends Phaser.Scene {
 
     this.syncPool(this.enemyCircles, this.world.enemies);
     this.syncStatuses();
-    this.syncPool(this.projectileCircles, this.world.projectiles);
+    this.syncPuddles();
+    this.syncPool(this.summonCircles, this.world.summons);
+    this.syncOrbits();
+    this.syncProjectiles();
     this.syncPool(this.shardCircles, this.world.shards);
+    this.syncEffects();
     this.hud.update(this.world);
     this.debugOverlay?.update(this.world, this.game.loop.actualFps, time);
 
@@ -305,6 +331,164 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private createSummonPool(): void {
+    this.summonCircles = [];
+
+    for (let i = 0; i < SUMMON_POOL_SIZE; i += 1) {
+      const circle = this.add.circle(0, 0, 8, colors.echo, 0.9).setDepth(8).setVisible(false);
+
+      this.summonCircles.push(circle);
+    }
+  }
+
+  private createPuddlePool(): void {
+    this.puddleCircles = [];
+
+    for (let i = 0; i < PUDDLE_POOL_SIZE; i += 1) {
+      const circle = this.add
+        .circle(0, 0, 1, toColor(palette.poison), 0.22)
+        .setDepth(3)
+        .setVisible(false);
+
+      this.puddleCircles.push(circle);
+    }
+  }
+
+  private createEffectPool(): void {
+    this.effectRings = [];
+
+    for (let i = 0; i < EFFECT_POOL_SIZE; i += 1) {
+      const ring = this.add
+        .circle(0, 0, 1, 0, 0)
+        .setStrokeStyle(3, colors.shock)
+        .setDepth(9)
+        .setVisible(false);
+
+      this.effectRings.push(ring);
+    }
+  }
+
+  private createOrbitPool(): void {
+    this.orbitBlades = [];
+
+    for (let i = 0; i < ORBIT_POOL_SIZE; i += 1) {
+      const circle = this.add.circle(0, 0, 10, colors.echo, 0.85).setDepth(8).setVisible(false);
+
+      this.orbitBlades.push(circle);
+    }
+  }
+
+  private syncProjectiles(): void {
+    const projectiles = this.world.projectiles;
+
+    for (let i = 0; i < this.projectileCircles.length; i += 1) {
+      const circle = this.projectileCircles[i];
+
+      if (i >= projectiles.length) {
+        if (circle.visible) {
+          circle.setVisible(false);
+        }
+
+        continue;
+      }
+
+      const projectile = projectiles[i];
+
+      circle
+        .setPosition(projectile.entity.x, projectile.entity.y)
+        .setRadius(projectile.entity.radius)
+        .setFillStyle(toColor(palette[projectile.color]), 1)
+        .setVisible(true);
+    }
+  }
+
+  private syncPuddles(): void {
+    const puddles = this.world.puddles;
+
+    for (let i = 0; i < this.puddleCircles.length; i += 1) {
+      const circle = this.puddleCircles[i];
+
+      if (i >= puddles.length) {
+        if (circle.visible) {
+          circle.setVisible(false);
+        }
+
+        continue;
+      }
+
+      const puddle = puddles[i];
+      const color = palette[statusDefinitions[puddle.status].color];
+
+      circle
+        .setPosition(puddle.x, puddle.y)
+        .setRadius(puddle.radius)
+        .setFillStyle(toColor(color), 0.22)
+        .setVisible(true);
+    }
+  }
+
+  private syncEffects(): void {
+    const effects = this.world.effects;
+
+    for (let i = 0; i < this.effectRings.length; i += 1) {
+      const ring = this.effectRings[i];
+
+      if (i >= effects.length) {
+        if (ring.visible) {
+          ring.setVisible(false);
+        }
+
+        continue;
+      }
+
+      const effect = effects[i];
+      const progress = 1 - effect.remaining / effect.duration;
+      const radius = effect.radius * (0.35 + progress * 0.65);
+      const alpha = Math.max(0, effect.remaining / effect.duration);
+
+      ring
+        .setPosition(effect.x, effect.y)
+        .setRadius(radius)
+        .setStrokeStyle(3, toColor(palette[effect.color]), alpha)
+        .setVisible(true);
+    }
+  }
+
+  private syncOrbits(): void {
+    let slot = 0;
+
+    for (const weapon of this.player.weapons) {
+      const definition: WeaponDefinition = weaponDefinitions[weapon.id];
+
+      if (definition.kind !== 'orbit') {
+        continue;
+      }
+
+      for (const blade of orbitBladePositions(
+        this.player.entity.x,
+        this.player.entity.y,
+        definition.orbit.radius,
+        definition.orbit.count,
+        weapon.angle,
+      )) {
+        if (slot >= this.orbitBlades.length) {
+          break;
+        }
+
+        this.orbitBlades[slot]
+          .setPosition(blade.x, blade.y)
+          .setRadius(definition.orbit.bladeRadius)
+          .setFillStyle(toColor(palette[definition.color]), 0.85)
+          .setVisible(true);
+        slot += 1;
+      }
+    }
+
+    for (; slot < this.orbitBlades.length; slot += 1) {
+      this.orbitBlades[slot].setVisible(false);
+    }
+  }
+
   private syncPool(
     circles: Phaser.GameObjects.Arc[],
     items: readonly { readonly entity: Entity }[],
@@ -353,9 +537,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Freeze the room and offer the post-room upgrade choice.
+   * Freeze the room and offer the post-room choice.
    *
-   * A missing room or an empty upgrade pool falls back to the milestone-1
+   * While a weapon slot is free, one card is a new weapon; otherwise all three
+   * are passives. A missing room or an empty pool falls back to the milestone-1
    * victory screen, so the scene never traps the player with no way forward.
    */
   private showChoice(): void {
@@ -366,31 +551,36 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    const upgrades = createUpgradeChoice(
+    const cards = createRoomChoice(
       this.world.seed,
       room.roomIndex,
       this.player.stats.get('luck'),
+      this.player,
     );
 
-    if (upgrades.length === 0) {
+    if (cards.length === 0) {
       this.showVictory();
       return;
     }
 
     this.phase = 'choice';
     this.cameras.main.stopFollow();
-    this.choice = new UpgradeChoice(this, upgrades, (upgrade) => this.chooseUpgrade(upgrade));
+    this.choice = new UpgradeChoice(this, cards, (card) => this.chooseCard(card));
   }
 
   /**
-   * Apply the picked upgrade and start the next room with the same build.
+   * Apply the picked card and start the next room with the same build.
    *
    * This is a temporary room loop until task 2.9 adds the biome structure. The
-   * `StatBlock` itself travels through the restart, so upgrades stack exactly
-   * once and HP and shards survive the transition.
+   * `StatBlock`, tag counter and weapon ids travel through the restart, so
+   * upgrades and equipment stack exactly once and survive the transition.
    */
-  private chooseUpgrade(upgrade: UpgradeDefinition): void {
-    applyUpgrade(this.player, upgrade);
+  private chooseCard(card: ChoiceCard): void {
+    if (card.kind === 'weapon') {
+      equipWeapon(this.player, card.id);
+    } else {
+      applyUpgrade(this.player, card.upgrade);
+    }
 
     const roomIndex = (this.world.room?.roomIndex ?? 0) + 1;
 
@@ -398,6 +588,7 @@ export class GameScene extends Phaser.Scene {
     this.scene.restart({
       stats: this.player.stats,
       tags: this.player.tags,
+      weaponIds: this.player.weapons.map((weapon) => weapon.id),
       hp: this.player.entity.hp,
       shards: this.world.shardsCollected,
       roomIndex,

@@ -1,9 +1,13 @@
 import { playerConfig, playerStats } from '../data/player';
+import { startingWeaponId } from '../data/weapons';
+import type { WeaponId } from '../data/weapons';
 import type { Entity } from './entity';
 import { Team } from './entity';
 import type { InputState } from './input';
 import { StatBlock } from './stat-block';
 import { TagCounter } from './tags';
+import type { EquippedWeapon } from './weapon-state';
+import { createWeaponState } from './weapon-state';
 import type { World } from './world';
 
 /** Below this a timer counts as elapsed; kills float residue after many steps. */
@@ -15,13 +19,13 @@ export interface PlayerState {
   readonly stats: StatBlock;
   /** Tags contributed by the current build (weapon and picked upgrades). */
   readonly tags: TagCounter;
+  /** Up to four equipped weapons, starting with the Spark Wand. */
+  readonly weapons: EquippedWeapon[];
   alive: boolean;
   /** Seconds of invulnerability left. */
   invulnerableFor: number;
   /** Seconds until the dash is ready again. */
   dashCooldownFor: number;
-  /** Seconds until the weapon may fire again. */
-  attackCooldownFor: number;
   /** Seconds of the dash burst left; 0 when not dashing. */
   dashTimeLeft: number;
   /** Normalised last non-zero movement direction, used by dash while idle. */
@@ -38,6 +42,8 @@ export interface CreatePlayerOptions {
   stats?: StatBlock;
   /** Existing counter to extend; a fresh empty counter is used by default. */
   tags?: TagCounter;
+  /** Starting loadout; the Spark Wand is used when omitted. */
+  weapons?: readonly WeaponId[];
 }
 
 interface MoveIntent {
@@ -101,10 +107,10 @@ export function createPlayer(world: World, options: CreatePlayerOptions = {}): P
     entity,
     stats,
     tags: options.tags ?? new TagCounter(),
+    weapons: (options.weapons ?? [startingWeaponId]).map(createWeaponState),
     alive: true,
     invulnerableFor: 0,
     dashCooldownFor: 0,
-    attackCooldownFor: 0,
     dashTimeLeft: 0,
     facingX: 1,
     facingY: 0,

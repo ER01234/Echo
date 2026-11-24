@@ -121,16 +121,16 @@ describe('attack cooldown', () => {
 
     world.step();
     expect(world.projectiles).toHaveLength(1);
-    expect(player.attackCooldownFor).toBeCloseTo(1 / playerStats.attackSpeed, 10);
+    expect(player.weapons[0].cooldown).toBeCloseTo(1 / playerStats.attackSpeed, 10);
 
     for (let i = 0; i < 29; i += 1) {
       world.step();
     }
 
-    expect(player.attackCooldownFor).toBeGreaterThan(0);
+    expect(player.weapons[0].cooldown).toBeGreaterThan(0);
 
     world.step();
-    expect(player.attackCooldownFor).toBeCloseTo(1 / playerStats.attackSpeed, 10);
+    expect(player.weapons[0].cooldown).toBeCloseTo(1 / playerStats.attackSpeed, 10);
   });
 
   it('does not fire when the entity pool cannot hold a projectile', () => {
@@ -194,7 +194,7 @@ describe('projectiles', () => {
     const player = makePlayer(world);
     const enemy = spawnAt(world, 900, 600, 1000);
 
-    player.attackCooldownFor = 10;
+    player.weapons[0].cooldown = 10;
 
     spawnProjectile(world, {
       x: 880,
@@ -267,7 +267,7 @@ describe('projectiles', () => {
   it('ignores pickups and the player during collision checks', () => {
     const world = makeWorld();
     const player = makePlayer(world);
-    player.attackCooldownFor = 10;
+    player.weapons[0].cooldown = 10;
     const shard = spawnShard(world, 912, 600);
 
     if (shard === null) {

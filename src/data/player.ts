@@ -42,3 +42,11 @@ export const playerConfig = {
 } as const;
 
 export type PlayerConfig = typeof playerConfig;
+
+/** Build limits from docs/02-game-design.md, section 7. */
+export const playerLimits = {
+  /** Maximum equipped weapons; passives have their own limit later. */
+  maxWeapons: 4,
+} as const;
+
+export type PlayerLimits = typeof playerLimits;

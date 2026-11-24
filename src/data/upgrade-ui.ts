@@ -21,6 +21,7 @@ export const upgradeUi = {
     epic: 'ЭПИЧЕСКОЕ',
     legendary: 'ЛЕГЕНДАРНОЕ',
   } satisfies Record<Rarity, string>,
+  weaponLabel: 'ОРУЖИЕ',
   sizes: {
     title: 26,
     rarity: 10,

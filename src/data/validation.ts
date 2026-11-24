@@ -11,8 +11,15 @@ import type { StatusDefinition } from './statuses';
 import { isContentTag } from './tags';
 import { isUpgradeKind, upgradeDefinitions } from './upgrades';
 import type { UpgradeDefinition } from './upgrades';
-import { weaponDefinitions } from './weapons';
-import type { WeaponDefinition } from './weapons';
+import { weaponDefinitions, isWeaponKind } from './weapons';
+import type {
+  ExplosionSpec,
+  OrbitSpec,
+  ProjectileWeaponDefinition,
+  PuddleSpec,
+  SummonSpec,
+  WeaponDefinition,
+} from './weapons';
 
 /**
  * Semantic validation for the content database.
@@ -276,22 +283,61 @@ function checkUpgrade(issues: ContentIssue[], path: string, upgrade: UpgradeDefi
   });
 }
 
-function checkWeapon(issues: ContentIssue[], path: string, weapon: WeaponDefinition): void {
-  checkText(issues, `${path}.name`, weapon.name);
+function checkExplosion(issues: ContentIssue[], path: string, spec: ExplosionSpec): void {
+  checkNumber(issues, `${path}.radius`, spec.radius, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.damageMultiplier`, spec.damageMultiplier, { min: 0 });
 
-  if (!isContentTag(weapon.tag)) {
-    issues.push({ path: `${path}.tag`, message: `unknown tag ${String(weapon.tag)}` });
+  if (spec.status !== undefined && !isStatusId(spec.status)) {
+    issues.push({ path: `${path}.status`, message: `unknown status ${String(spec.status)}` });
   }
+}
 
-  if (weapon.onHitStatus !== undefined && !isStatusId(weapon.onHitStatus)) {
-    issues.push({
-      path: `${path}.onHitStatus`,
-      message: `unknown status ${String(weapon.onHitStatus)}`,
-    });
+function checkPuddle(issues: ContentIssue[], path: string, spec: PuddleSpec): void {
+  checkNumber(issues, `${path}.radius`, spec.radius, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.duration`, spec.duration, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.tickInterval`, spec.tickInterval, {
+    min: 0,
+    exclusiveMin: true,
+  });
+
+  if (!isStatusId(spec.status)) {
+    issues.push({ path: `${path}.status`, message: `unknown status ${String(spec.status)}` });
   }
+}
 
-  checkNumber(issues, `${path}.maxLevel`, weapon.maxLevel, { min: 1, max: 5, integer: true });
-  checkNumber(issues, `${path}.damageMultiplier`, weapon.damageMultiplier, { min: 0 });
+function checkOrbit(issues: ContentIssue[], path: string, spec: OrbitSpec): void {
+  checkNumber(issues, `${path}.count`, spec.count, { min: 1, integer: true });
+  checkNumber(issues, `${path}.radius`, spec.radius, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.angularSpeed`, spec.angularSpeed, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.bladeRadius`, spec.bladeRadius, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.hitInterval`, spec.hitInterval, { min: 0, exclusiveMin: true });
+}
+
+function checkSummon(issues: ContentIssue[], path: string, spec: SummonSpec): void {
+  checkNumber(issues, `${path}.count`, spec.count, { min: 1, integer: true });
+  checkNumber(issues, `${path}.followDistance`, spec.followDistance, { min: 0 });
+  checkNumber(issues, `${path}.followSpeed`, spec.followSpeed, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.range`, spec.range, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.fireInterval`, spec.fireInterval, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.projectileSpeed`, spec.projectileSpeed, {
+    min: 0,
+    exclusiveMin: true,
+  });
+  checkNumber(issues, `${path}.projectileRadius`, spec.projectileRadius, {
+    min: 0,
+    exclusiveMin: true,
+  });
+  checkNumber(issues, `${path}.projectileLifetime`, spec.projectileLifetime, {
+    min: 0,
+    exclusiveMin: true,
+  });
+}
+
+function checkProjectileWeapon(
+  issues: ContentIssue[],
+  path: string,
+  weapon: ProjectileWeaponDefinition,
+): void {
   checkNumber(issues, `${path}.projectileSpeed`, weapon.projectileSpeed, {
     min: 0,
     exclusiveMin: true,
@@ -304,7 +350,61 @@ function checkWeapon(issues: ContentIssue[], path: string, weapon: WeaponDefinit
     min: 0,
     exclusiveMin: true,
   });
+
+  if (weapon.onHitStatus !== undefined && !isStatusId(weapon.onHitStatus)) {
+    issues.push({
+      path: `${path}.onHitStatus`,
+      message: `unknown status ${String(weapon.onHitStatus)}`,
+    });
+  }
+
+  if (weapon.explosion !== undefined) {
+    checkExplosion(issues, `${path}.explosion`, weapon.explosion);
+  }
+
+  if (weapon.puddle !== undefined) {
+    checkPuddle(issues, `${path}.puddle`, weapon.puddle);
+  }
+}
+
+function checkWeapon(issues: ContentIssue[], path: string, weapon: WeaponDefinition): void {
+  checkText(issues, `${path}.name`, weapon.name);
+  checkText(issues, `${path}.description`, weapon.description);
+
+  if (!isContentTag(weapon.tag)) {
+    issues.push({ path: `${path}.tag`, message: `unknown tag ${String(weapon.tag)}` });
+  }
+
+  if (typeof weapon.color !== 'string' || !(weapon.color in palette)) {
+    issues.push({
+      path: `${path}.color`,
+      message: `unknown palette colour ${String(weapon.color)}`,
+    });
+  }
+
+  if (!isWeaponKind(weapon.kind)) {
+    issues.push({ path: `${path}.kind`, message: `unknown weapon kind ${String(weapon.kind)}` });
+  }
+
+  checkNumber(issues, `${path}.maxLevel`, weapon.maxLevel, { min: 1, max: 5, integer: true });
+  checkNumber(issues, `${path}.damageMultiplier`, weapon.damageMultiplier, { min: 0 });
   checkNumber(issues, `${path}.aimRange`, weapon.aimRange, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.cooldownMultiplier`, weapon.cooldownMultiplier, {
+    min: 0,
+    exclusiveMin: true,
+  });
+
+  switch (weapon.kind) {
+    case 'projectile':
+      checkProjectileWeapon(issues, path, weapon);
+      break;
+    case 'orbit':
+      checkOrbit(issues, `${path}.orbit`, weapon.orbit);
+      break;
+    case 'summon':
+      checkSummon(issues, `${path}.summon`, weapon.summon);
+      break;
+  }
 }
 
 function checkEnemy(issues: ContentIssue[], path: string, enemy: EnemyDefinition): void {

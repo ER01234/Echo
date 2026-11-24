@@ -1,5 +1,7 @@
 import { roomConfig } from '../data/room';
 import { simConfig } from '../data/sim';
+import type { EffectState } from './effects';
+import { updateEffects } from './effects';
 import type { EnemyState } from './enemy';
 import { updateEnemies, updateEnemyContacts } from './enemy';
 import type { Entity, SpawnableKind } from './entity';
@@ -7,6 +9,8 @@ import { Team } from './entity';
 import { SpatialGrid } from './grid';
 import type { InputState } from './input';
 import { noInput } from './input';
+import type { PuddleState } from './puddle';
+import { updatePuddles } from './puddle';
 import type { ShardState } from './pickup';
 import { updateShards } from './pickup';
 import type { PlayerState } from './player';
@@ -17,9 +21,10 @@ import { Rng } from './rng';
 import type { RoomState } from './room';
 import { updateRoom } from './room';
 import { updateStatuses } from './status';
+import type { SummonState } from './summon';
 import { TriggerSystem } from './triggers';
 import type { TriggerEvent } from './triggers';
-import { updateWeapon } from './weapon';
+import { updateWeapons } from './weapon';
 
 export { Team } from './entity';
 export type { Entity, EntityKind, SpawnableKind } from './entity';
@@ -115,6 +120,15 @@ export class World {
 
   /** Shards dropped by dead enemies; collection arrives in task 1.6. */
   readonly shards: ShardState[] = [];
+
+  /** Poison puddles left by the Thorns weapon. */
+  readonly puddles: PuddleState[] = [];
+
+  /** Friendly spirits spawned by the Summon weapon. */
+  readonly summons: SummonState[] = [];
+
+  /** Short-lived visual effects recorded by the simulation. */
+  readonly effects: EffectState[] = [];
 
   /** Shards collected during this run. */
   shardsCollected = 0;
@@ -270,13 +284,15 @@ export class World {
     updateRoom(this);
     updateStatuses(this);
     updateEnemies(this);
-    updateWeapon(this);
+    updateWeapons(this);
+    updatePuddles(this);
     updateShards(this);
 
     this.integrateBodies();
     this.rebuildGrid();
     updateProjectiles(this);
     updateEnemyContacts(this);
+    updateEffects(this);
   }
 
   /**

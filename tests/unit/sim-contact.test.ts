@@ -15,7 +15,7 @@ function setup() {
   }
 
   // Keep the weapon quiet so contact damage is the only source of HP loss.
-  player.attackCooldownFor = 1e9;
+  player.weapons[0].cooldown = 1e9;
 
   return { world, player };
 }

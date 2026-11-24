@@ -3,7 +3,7 @@ import { palette } from '../data/palette';
 import { rarityPaletteKeys } from '../data/rarity';
 import { uiFont } from '../data/typography';
 import { upgradeUi } from '../data/upgrade-ui';
-import type { UpgradeDefinition } from '../data/upgrades';
+import type { ChoiceCard } from '../sim/choice';
 
 const OVERLAY_DEPTH = 90;
 const CARD_DEPTH = 91;
@@ -22,7 +22,7 @@ function toColor(css: string): number {
   return Phaser.Display.Color.HexStringToColor(css).color;
 }
 
-export type UpgradePickHandler = (upgrade: UpgradeDefinition) => void;
+export type UpgradePickHandler = (card: ChoiceCard) => void;
 
 /**
  * Post-room "choose one of three" overlay (task 2.2).
@@ -48,12 +48,12 @@ export class UpgradeChoice {
 
   constructor(
     private readonly scene: Phaser.Scene,
-    private readonly upgrades: readonly UpgradeDefinition[],
+    private readonly cards: readonly ChoiceCard[],
     private readonly onPick: UpgradePickHandler,
   ) {
     const { width, height } = scene.scale;
     const card = upgradeUi.card;
-    const totalWidth = upgrades.length * card.width + Math.max(0, upgrades.length - 1) * card.gap;
+    const totalWidth = cards.length * card.width + Math.max(0, cards.length - 1) * card.gap;
     const startX = width / 2 - totalWidth / 2 + card.width / 2;
     const centerY = height / 2 + 30;
 
@@ -76,8 +76,8 @@ export class UpgradeChoice {
       OVERLAY_DEPTH + 1,
     ).setOrigin(0.5, 0.5);
 
-    upgrades.forEach((upgrade, index) => {
-      this.createCard(upgrade, index, startX + index * (card.width + card.gap), centerY);
+    cards.forEach((choice, index) => {
+      this.createCard(choice, index, startX + index * (card.width + card.gap), centerY);
     });
 
     this.createText(
@@ -106,15 +106,15 @@ export class UpgradeChoice {
   }
 
   private select(index: number): void {
-    if (this.picked || index < 0 || index >= this.upgrades.length) {
+    if (this.picked || index < 0 || index >= this.cards.length) {
       return;
     }
 
     this.picked = true;
-    const upgrade = this.upgrades[index];
+    const card = this.cards[index];
 
     this.destroy();
-    this.onPick(upgrade);
+    this.onPick(card);
   }
 
   private createText(
@@ -138,13 +138,16 @@ export class UpgradeChoice {
     return object;
   }
 
-  private createCard(upgrade: UpgradeDefinition, index: number, x: number, y: number): void {
-    const card = upgradeUi.card;
-    const rarityColor = palette[rarityPaletteKeys[upgrade.rarity]];
-    const wrapWidth = card.width - card.padding * 2;
-    const top = y - card.height / 2;
+  private createCard(card: ChoiceCard, index: number, x: number, y: number): void {
+    const layout = upgradeUi.card;
+    const rarityColor =
+      card.kind === 'weapon' ? palette.echo : palette[rarityPaletteKeys[card.rarity]];
+    const label =
+      card.kind === 'weapon' ? upgradeUi.weaponLabel : upgradeUi.rarityLabels[card.rarity];
+    const wrapWidth = layout.width - layout.padding * 2;
+    const top = y - layout.height / 2;
     const background = this.scene.add
-      .rectangle(x, y, card.width, card.height, toColor(palette.panel), 0.98)
+      .rectangle(x, y, layout.width, layout.height, toColor(palette.panel), 0.98)
       .setStrokeStyle(2, toColor(rarityColor))
       .setScrollFactor(0)
       .setDepth(CARD_DEPTH)
@@ -157,16 +160,16 @@ export class UpgradeChoice {
 
     this.createText(
       x,
-      top + card.padding,
-      upgradeUi.rarityLabels[upgrade.rarity],
+      top + layout.padding,
+      label,
       { fontSize: upgradeUi.sizes.rarity, color: rarityColor },
       CARD_TEXT_DEPTH,
     ).setOrigin(0.5, 0);
 
     this.createText(
       x,
-      top + card.padding + 28,
-      upgrade.name,
+      top + layout.padding + 28,
+      card.name,
       { fontSize: upgradeUi.sizes.name, color: palette.text },
       CARD_TEXT_DEPTH,
     )
@@ -176,8 +179,8 @@ export class UpgradeChoice {
 
     this.createText(
       x,
-      top + card.padding + 112,
-      upgrade.description,
+      top + layout.padding + 112,
+      card.description,
       { fontSize: upgradeUi.sizes.body, color: palette.muted },
       CARD_TEXT_DEPTH,
     )
@@ -188,7 +191,7 @@ export class UpgradeChoice {
 
     this.createText(
       x,
-      top + card.height - card.padding,
+      top + layout.height - layout.padding,
       `[${index + 1}]`,
       { fontSize: upgradeUi.sizes.name, color: palette.echo },
       CARD_TEXT_DEPTH,

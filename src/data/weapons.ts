@@ -1,47 +1,193 @@
+import type { PaletteColor } from './palette';
 import type { StatusId } from './statuses';
 import type { ContentTag } from './tags';
 
 /**
- * Weapon definitions.
+ * Weapon definitions (docs/02-game-design.md, section 7).
  *
- * Task 1.5 adds the first weapon, the Spark Wand; the remaining seven and their
- * levels arrive in tasks 2.5 and 4.3. Values are the approved proposal, since
- * docs/02-game-design.md describes the weapon but not its numbers.
+ * The Spark Wand is the starting weapon. Task 2.5 adds the Fireball, Poison
+ * Thorns, Orbit Blades and Spirit Summon; the remaining three of the planned
+ * eight arrive in task 4.3. All numbers are the approved proposal for 2.5 and
+ * will be tuned by the balance pass in 5.5.
  */
-export interface WeaponDefinition {
+export const weaponKinds = ['projectile', 'orbit', 'summon'] as const;
+
+export type WeaponKind = (typeof weaponKinds)[number];
+
+export interface ExplosionSpec {
+  readonly radius: number;
+  /** Damage relative to the projectile's rolled damage. */
+  readonly damageMultiplier: number;
+  /** Status applied to every survivor in the blast. */
+  readonly status?: StatusId;
+}
+
+export interface PuddleSpec {
+  readonly radius: number;
+  readonly duration: number;
+  /** Seconds between poison applications to enemies standing in the puddle. */
+  readonly tickInterval: number;
+  readonly status: StatusId;
+}
+
+export interface OrbitSpec {
+  readonly count: number;
+  /** Distance from the player in pixels. */
+  readonly radius: number;
+  /** Radians per second. */
+  readonly angularSpeed: number;
+  readonly bladeRadius: number;
+  /** Seconds between damage sweeps. */
+  readonly hitInterval: number;
+}
+
+export interface SummonSpec {
+  readonly count: number;
+  /** Preferred distance from the player in pixels. */
+  readonly followDistance: number;
+  readonly followSpeed: number;
+  /** Auto-aim radius around the summon. */
+  readonly range: number;
+  readonly fireInterval: number;
+  readonly projectileSpeed: number;
+  readonly projectileRadius: number;
+  readonly projectileLifetime: number;
+}
+
+interface WeaponBase {
   readonly id: string;
   readonly name: string;
+  /** Player-facing one-liner shown on the choice card. */
+  readonly description: string;
   /** Combat tag used by synergy and resonance rules. */
   readonly tag: ContentTag;
-  /** Status applied by a non-lethal hit, if the weapon has one. */
-  readonly onHitStatus?: StatusId;
+  /** Palette key for projectiles, orbit blades and summons. */
+  readonly color: PaletteColor;
   /** Maximum upgrade level; docs/02 fixes weapon levels at 1-5. */
   readonly maxLevel: number;
   /** Multiplier applied to the player's `damage` stat. */
   readonly damageMultiplier: number;
-  /** Projectile speed in pixels per second. */
-  readonly projectileSpeed: number;
-  /** Projectile body radius in pixels. */
-  readonly projectileRadius: number;
-  /** Projectile lifetime in seconds; range is speed * lifetime. */
-  readonly projectileLifetime: number;
   /** Auto-aim search radius around the player, pixels. */
   readonly aimRange: number;
+  /** Attack cooldown relative to `1 / attackSpeed`. */
+  readonly cooldownMultiplier: number;
 }
+
+export interface ProjectileWeaponDefinition extends WeaponBase {
+  readonly kind: 'projectile';
+  readonly projectileSpeed: number;
+  readonly projectileRadius: number;
+  readonly projectileLifetime: number;
+  /** Status applied by a non-lethal hit, if the weapon has one. */
+  readonly onHitStatus?: StatusId;
+  readonly explosion?: ExplosionSpec;
+  readonly puddle?: PuddleSpec;
+}
+
+export interface OrbitWeaponDefinition extends WeaponBase {
+  readonly kind: 'orbit';
+  readonly orbit: OrbitSpec;
+}
+
+export interface SummonWeaponDefinition extends WeaponBase {
+  readonly kind: 'summon';
+  readonly summon: SummonSpec;
+}
+
+export type WeaponDefinition =
+  ProjectileWeaponDefinition | OrbitWeaponDefinition | SummonWeaponDefinition;
+
+export const startingWeaponId = 'sparkWand' as const;
 
 export const weaponDefinitions = {
   sparkWand: {
     id: 'sparkWand',
     name: 'Искровой жезл',
+    description: 'Снаряд в ближайшего врага, цепной Шок',
+    kind: 'projectile',
     tag: 'lightning',
-    onHitStatus: 'shock',
+    color: 'shock',
     maxLevel: 5,
     damageMultiplier: 1,
+    aimRange: 760,
+    cooldownMultiplier: 1,
     projectileSpeed: 520,
     projectileRadius: 5,
     projectileLifetime: 1.2,
-    aimRange: 760,
+    onHitStatus: 'shock',
+  },
+  fireball: {
+    id: 'fireball',
+    name: 'Огненный шар',
+    description: 'Медленный снаряд, взрыв по области и Горение',
+    kind: 'projectile',
+    tag: 'fire',
+    color: 'fire',
+    maxLevel: 5,
+    damageMultiplier: 0.7,
+    aimRange: 720,
+    cooldownMultiplier: 1.4,
+    projectileSpeed: 360,
+    projectileRadius: 8,
+    projectileLifetime: 1.4,
+    explosion: { radius: 80, damageMultiplier: 0.7, status: 'burning' },
+  },
+  thorns: {
+    id: 'thorns',
+    name: 'Ядовитые шипы',
+    description: 'Бросок, оставляет лужу с Отравлением',
+    kind: 'projectile',
+    tag: 'poison',
+    color: 'poison',
+    maxLevel: 5,
+    damageMultiplier: 0.8,
+    aimRange: 680,
+    cooldownMultiplier: 1.2,
+    projectileSpeed: 420,
+    projectileRadius: 6,
+    projectileLifetime: 1,
+    onHitStatus: 'poison',
+    puddle: { radius: 70, duration: 4, tickInterval: 0.5, status: 'poison' },
+  },
+  orbitBlades: {
+    id: 'orbitBlades',
+    name: 'Клинки-орбиты',
+    description: 'Два клинка вращаются вокруг Хроникёра',
+    kind: 'orbit',
+    tag: 'guard',
+    color: 'echo',
+    maxLevel: 5,
+    damageMultiplier: 0.35,
+    aimRange: 200,
+    cooldownMultiplier: 1,
+    orbit: { count: 2, radius: 70, angularSpeed: 3, bladeRadius: 10, hitInterval: 0.3 },
+  },
+  spiritSummon: {
+    id: 'spiritSummon',
+    name: 'Дух-призыв',
+    description: 'Дух следует за вами и стреляет по врагам',
+    kind: 'summon',
+    tag: 'summon',
+    color: 'echo',
+    maxLevel: 5,
+    damageMultiplier: 0.5,
+    aimRange: 420,
+    cooldownMultiplier: 1,
+    summon: {
+      count: 1,
+      followDistance: 60,
+      followSpeed: 260,
+      range: 420,
+      fireInterval: 0.7,
+      projectileSpeed: 380,
+      projectileRadius: 4,
+      projectileLifetime: 1.2,
+    },
   },
 } as const satisfies Record<string, WeaponDefinition>;
 
 export type WeaponId = keyof typeof weaponDefinitions;
+
+export function isWeaponKind(value: unknown): value is WeaponKind {
+  return typeof value === 'string' && (weaponKinds as readonly string[]).includes(value);
+}

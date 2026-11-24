@@ -1,8 +1,12 @@
+import type { PaletteColor } from '../data/palette';
 import type { StatusId } from '../data/statuses';
 import type { ContentTag } from '../data/tags';
+import type { ExplosionSpec, PuddleSpec } from '../data/weapons';
 import type { Entity } from './entity';
 import { Team } from './entity';
 import { damageEnemy } from './enemy';
+import { explode } from './fireball';
+import { spawnPuddle } from './puddle';
 import { applyStatusOnHit } from './status';
 import type { World } from './world';
 
@@ -12,8 +16,14 @@ export interface ProjectileState {
   readonly damage: number;
   /** Tags of the weapon that fired it, copied into hit events. */
   readonly tags: readonly ContentTag[];
+  /** Palette key for the rendered projectile. */
+  readonly color: PaletteColor;
   /** Status applied by a non-lethal hit, if the weapon has one. */
   readonly onHitStatus?: StatusId;
+  /** Fireball-style blast on impact or expiry. */
+  readonly explosion?: ExplosionSpec;
+  /** Poison puddle left on impact or expiry. */
+  readonly puddle?: PuddleSpec;
   /** Seconds left before the projectile disappears. */
   lifeLeft: number;
   /** Extra enemies this projectile may still hit before it disappears. */
@@ -33,8 +43,13 @@ export interface SpawnProjectileOptions {
   pierce: number;
   /** Weapon tags, forwarded to `onHit` and `onKill`. */
   tags?: readonly ContentTag[];
+  /** Palette key; defaults to the lightning shock colour. */
+  color?: PaletteColor;
   /** Status applied on hit, forwarded to the status system. */
   onHitStatus?: StatusId;
+  /** Payloads triggered on every impact and on lifetime expiry. */
+  explosion?: ExplosionSpec;
+  puddle?: PuddleSpec;
 }
 
 /**
@@ -81,7 +96,10 @@ export function spawnProjectile(
     entity,
     damage: options.damage,
     tags: options.tags ? [...options.tags] : [],
+    color: options.color ?? 'shock',
     onHitStatus: options.onHitStatus,
+    explosion: options.explosion,
+    puddle: options.puddle,
     lifeLeft: options.lifetime,
     pierceLeft: options.pierce,
   };
@@ -103,6 +121,32 @@ export function despawnProjectile(world: World, projectile: ProjectileState): bo
 }
 
 /**
+ * Resolve a projectile's payload at an impact or expiry point.
+ *
+ * Payloads are independent of the direct hit: a Fireball blasts the area and a
+ * Thorn leaves a puddle even when the projectile expires without hitting.
+ */
+function triggerPayload(world: World, projectile: ProjectileState, x: number, y: number): void {
+  if (projectile.explosion !== undefined) {
+    explode(
+      world,
+      x,
+      y,
+      projectile.explosion.radius,
+      projectile.damage * projectile.explosion.damageMultiplier,
+      projectile.color,
+      projectile.explosion,
+      projectile.entity.id,
+      projectile.tags,
+    );
+  }
+
+  if (projectile.puddle !== undefined) {
+    spawnPuddle(world, x, y, projectile.puddle, projectile.tags);
+  }
+}
+
+/**
  * Age projectiles and resolve their hits against the spatial grid.
  *
  * Runs after bodies have moved and the grid has been rebuilt, so collisions use
@@ -121,6 +165,7 @@ export function updateProjectiles(world: World): void {
     projectile.lifeLeft -= world.fixedStep;
 
     if (projectile.lifeLeft <= 0) {
+      triggerPayload(world, projectile, projectile.entity.x, projectile.entity.y);
       despawnProjectile(world, projectile);
       continue;
     }
@@ -172,6 +217,8 @@ export function updateProjectiles(world: World): void {
           tags: projectile.tags,
         });
       }
+
+      triggerPayload(world, projectile, targetX, targetY);
 
       if (piercesLeft > 0) {
         piercesLeft -= 1;
