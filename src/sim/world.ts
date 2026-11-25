@@ -23,6 +23,7 @@ import type { PlayerState } from './player';
 import { updatePlayer } from './player';
 import type { ProjectileState } from './projectile';
 import { updateProjectiles } from './projectile';
+import type { ResonanceState } from './resonance';
 import { Rng } from './rng';
 import type { RoomState } from './room';
 import { updateRoom } from './room';
@@ -117,6 +118,9 @@ export class World {
 
   /** Echo ally of the current run; `null` when the player brought none. */
   echo: EchoState | null = null;
+
+  /** Active tag resonance between the player's and the Echo's builds. */
+  resonance: ResonanceState | null = null;
 
   /** Room being played; `null` for bare simulation tests. */
   room: RoomState | null = null;

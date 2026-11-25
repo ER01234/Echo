@@ -3,6 +3,7 @@ import { statusDefinitions, statusVisualOrder } from '../data/statuses';
 import type { ContentTag } from '../data/tags';
 import type { EnemyState } from './enemy';
 import { damageEnemy } from './enemy';
+import { resonancePoisonExtraStacks, resonanceShockExtraTargets } from './resonance';
 import type { World } from './world';
 
 /** Below this a timer counts as elapsed; kills float residue after many steps. */
@@ -49,16 +50,17 @@ function addOrRefreshStatus(
   const sourceTags = options.tags ?? [];
   const sourceId = options.sourceId ?? null;
   const existing = enemy.statuses.find((status) => status.id === statusId);
+  const extraStacks = statusId === 'poison' ? resonancePoisonExtraStacks(world.resonance) : 0;
   let active: ActiveStatus;
 
   if (existing !== undefined) {
-    existing.stacks = Math.min(definition.maxStacks, existing.stacks + 1);
+    existing.stacks = Math.min(definition.maxStacks, existing.stacks + 1 + extraStacks);
     existing.remaining = definition.duration;
     active = existing;
   } else {
     active = {
       id: statusId,
-      stacks: 1,
+      stacks: Math.min(definition.maxStacks, 1 + extraStacks),
       remaining: definition.duration,
       tickTimer: definition.tickInterval,
     };
@@ -107,7 +109,7 @@ function chainShock(
       (left, right) =>
         left.distance - right.distance || left.enemy.entity.id - right.enemy.entity.id,
     )
-    .slice(0, definition.maxChainTargets);
+    .slice(0, definition.maxChainTargets + resonanceShockExtraTargets(world.resonance));
 
   for (const { enemy } of targets) {
     damageEnemy(world, enemy.entity, definition.chainDamage, { sourceId, tags: chainTags });

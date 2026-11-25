@@ -16,6 +16,8 @@ export const hud = {
   barHeight: 8,
   /** Vertical offset of the HP bar below the HP text, pixels. */
   barOffsetY: 30,
+  /** Vertical offset of the resonance line below the HP bar, pixels. */
+  resonanceOffsetY: 12,
   /** Boss bar width, pixels. */
   bossBarWidth: 420,
   /** Boss bar height, pixels. */

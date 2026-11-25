@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { hud } from '../data/hud';
 import { palette } from '../data/palette';
+import { resonanceUi } from '../data/resonance';
+import { tagPaletteKeys } from '../data/tags';
 import { uiFont } from '../data/typography';
 import type { World } from '../sim/world';
 import { formatClock } from '../ui/format';
@@ -43,16 +45,19 @@ export class Hud {
   private readonly hpText: Phaser.GameObjects.Text;
   private readonly shardText: Phaser.GameObjects.Text;
   private readonly timerText: Phaser.GameObjects.Text;
+  private readonly resonanceText: Phaser.GameObjects.Text;
   private readonly hpBarFill: Phaser.GameObjects.Rectangle;
 
   private lastHpText = '';
   private lastShardText = '';
   private lastTimerText = '';
+  private lastResonanceText = '';
   private lastBarRatio = -1;
 
   constructor(scene: Phaser.Scene) {
     const width = scene.scale.width;
     const barY = hud.margin + hud.barOffsetY;
+    const resonanceY = barY + hud.barHeight + hud.resonanceOffsetY;
 
     this.hpText = scene.add
       .text(hud.margin, hud.margin, '', HP_STYLE)
@@ -82,6 +87,16 @@ export class Hud {
       .setOrigin(1, 0)
       .setScrollFactor(0)
       .setDepth(HUD_DEPTH);
+
+    this.resonanceText = scene.add
+      .text(hud.margin, resonanceY, '', {
+        fontFamily: uiFont.stack,
+        fontSize: `${uiFont.sizes.hud}px`,
+        color: palette.text,
+      })
+      .setScrollFactor(0)
+      .setDepth(HUD_DEPTH)
+      .setVisible(false);
   }
 
   update(world: World): void {
@@ -121,6 +136,25 @@ export class Hud {
     if (timerText !== this.lastTimerText) {
       this.timerText.setText(timerText);
       this.lastTimerText = timerText;
+    }
+
+    const resonance = world.resonance;
+    const resonanceText =
+      resonance === null
+        ? ''
+        : `${resonanceUi.label}${resonanceUi.separator}${resonance.definition.name}`;
+
+    if (resonanceText !== this.lastResonanceText) {
+      this.lastResonanceText = resonanceText;
+
+      if (resonance === null) {
+        this.resonanceText.setVisible(false);
+      } else {
+        this.resonanceText
+          .setText(resonanceText)
+          .setColor(palette[tagPaletteKeys[resonance.tag]])
+          .setVisible(true);
+      }
     }
 
     const bossActive = world.boss !== null && world.boss.enemy.entity.active;

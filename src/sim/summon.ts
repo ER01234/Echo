@@ -6,6 +6,7 @@ import type { Entity } from './entity';
 import { Team } from './entity';
 import type { PlayerState } from './player';
 import { spawnProjectile } from './projectile';
+import { resonanceSummonFireIntervalMultiplier } from './resonance';
 import type { World } from './world';
 
 const TWO_PI = Math.PI * 2;
@@ -149,7 +150,9 @@ function updateSummon(world: World, summon: SummonState, player: PlayerState): v
     color: definition.color,
   });
 
-  summon.cooldown = spec.fireInterval / Math.max(0.01, player.stats.get('attackSpeed'));
+  summon.cooldown =
+    (spec.fireInterval / Math.max(0.01, player.stats.get('attackSpeed'))) *
+    resonanceSummonFireIntervalMultiplier(world.resonance);
 }
 
 /** Move every spirit, drop invalid ones and let them fire on cooldown. */

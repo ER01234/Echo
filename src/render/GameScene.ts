@@ -26,6 +26,7 @@ import { spawnEnemyRing } from '../sim/enemy';
 import type { PlayerState } from '../sim/player';
 import { createPlayer, isPlayerInvulnerable } from '../sim/player';
 import { applyPortalReward, rollPortals } from '../sim/portal';
+import { activateResonance } from '../sim/resonance';
 import { createRoom } from '../sim/room';
 import { StatBlock } from '../sim/stat-block';
 import { dominantStatus } from '../sim/status';
@@ -730,6 +731,8 @@ export class GameScene extends Phaser.Scene {
     if (echo === null) {
       return;
     }
+
+    this.world.resonance = activateResonance(this.player.tags.snapshot(), snapshot.tags);
 
     const { x, y } = echo.entity;
 

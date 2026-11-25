@@ -9,6 +9,7 @@ import { Team } from './entity';
 import { spawnEnemyProjectile } from './enemy-projectile';
 import { spawnShard } from './pickup';
 import { damagePlayer } from './player';
+import { resonanceBurningDamageMultiplier, resonanceContactDamageMultiplier } from './resonance';
 import type { ActiveStatus } from './status';
 import type { World } from './world';
 
@@ -501,7 +502,10 @@ export function updateEnemyContacts(world: World): void {
       continue;
     }
 
-    const dealt = damagePlayer(player, enemy.definition.contactDamage);
+    const dealt = damagePlayer(
+      player,
+      enemy.definition.contactDamage * resonanceContactDamageMultiplier(world.resonance),
+    );
 
     if (dealt > 0) {
       player.invulnerableFor = Math.max(
@@ -563,6 +567,14 @@ export function damageEnemy(
     if (delta <= Math.PI / 2) {
       applied = amount * (1 - reduction);
     }
+  }
+
+  // Fire resonance: burning targets take extra damage from every source,
+  // including damage-over-time ticks that also come through this function.
+  const burning = enemy.statuses.some((status) => status.id === 'burning' && status.remaining > 0);
+
+  if (burning) {
+    applied *= resonanceBurningDamageMultiplier(world.resonance);
   }
 
   const before = entity.hp;
