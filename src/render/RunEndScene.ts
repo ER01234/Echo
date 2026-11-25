@@ -16,7 +16,9 @@ import { computeRunRewards, grantRunRewards } from '../meta/reward';
 import type { RunRewards } from '../meta/reward';
 import type { SaveData } from '../data/save';
 import { loadSave, writeSave } from '../meta/save';
+import type { SaveStorage } from '../meta/save';
 import { createLocalStorageSaveStorage } from '../meta/storage';
+import { metaRunBonuses } from '../meta/tree';
 import { emptyTagCounts } from '../sim/tags';
 import type { TagCounts } from '../sim/tags';
 
@@ -64,6 +66,7 @@ export class RunEndScene extends Phaser.Scene {
   private storedEcho = false;
   private echoSlot = 0;
   private evictedName: string | null = null;
+  private storage!: SaveStorage;
   private tags: TagCounts = emptyTagCounts();
   private weaponIds: readonly WeaponId[] = [];
   private upgradeIds: readonly string[] = [];
@@ -89,11 +92,16 @@ export class RunEndScene extends Phaser.Scene {
     this.maxHp = data.maxHp ?? 100;
 
     const roomIndex = data.roomIndex ?? 0;
+    const storage = createLocalStorageSaveStorage();
+    const { save } = loadSave(storage);
+    const bonuses = metaRunBonuses(save.meta.purchasedNodes);
 
+    this.storage = storage;
     this.rewards = computeRunRewards({
       outcome: this.outcome,
       shardsCollected: this.runShards,
       roomIndex,
+      shardMultiplier: bonuses.shardMultiplier,
     });
     this.preview = createEchoPreview({
       weaponIds: this.weaponIds,
@@ -108,7 +116,7 @@ export class RunEndScene extends Phaser.Scene {
       createdAt: Date.now(),
     });
 
-    const persisted = this.persistRun();
+    const persisted = this.persistRun(save);
 
     this.metaShards = persisted.total;
     this.saved = persisted.saved;
@@ -149,22 +157,20 @@ export class RunEndScene extends Phaser.Scene {
    * without the Echo that earned them (or the other way around). Never throws:
    * an unavailable storage reports `saved: false` and the screen says so.
    */
-  private persistRun(): {
+  private persistRun(save: SaveData): {
     total: number;
     saved: boolean;
     stored: boolean;
     echoSlot: number;
     evicted: EchoSnapshot | null;
   } {
-    const storage = createLocalStorageSaveStorage();
-    const { save } = loadSave(storage);
     const echoResult = addEcho(save.echoes, this.echoSnapshot);
     const rewarded = grantRunRewards(save, this.rewards);
     const updated: SaveData = { ...rewarded, echoes: [...echoResult.echoes] };
 
     return {
       total: updated.meta.shards,
-      saved: writeSave(storage, updated),
+      saved: writeSave(this.storage, updated),
       stored: echoResult.stored,
       echoSlot: echoResult.stored ? updated.echoes.length : 0,
       evicted: echoResult.evicted,
@@ -282,38 +288,49 @@ export class RunEndScene extends Phaser.Scene {
     const layout = runEndConfig.layout;
     const labelX = right + 24;
     const valueX = right + layout.panelWidth - 24;
-    const rowY = (index: number): number =>
-      layout.panelTop + layout.rowTop + index * layout.rowHeight;
     const muted = textStyle(uiFont.sizes.hud, palette.muted);
     const value = textStyle(uiFont.sizes.hud, palette.text);
+    const hasMetaBonus = this.rewards.metaBonus > 0;
+    const rowY = (index: number): number =>
+      layout.panelTop +
+      layout.rowTop +
+      index * (hasMetaBonus ? layout.rowHeight - layout.metaBonusRowShrink : layout.rowHeight);
+    let row = 0;
+
+    const addRow = (label: string, text: string, style = value): void => {
+      this.add.text(labelX, rowY(row), label, muted);
+      this.add.text(valueX, rowY(row), text, style).setOrigin(1, 0);
+      row += 1;
+    };
 
     this.createPanel(right, runEndConfig.rewardTitle);
 
-    this.add.text(labelX, rowY(0), runEndConfig.rewardCollectedLabel, muted);
-    this.add.text(valueX, rowY(0), String(this.rewards.collected), value).setOrigin(1, 0);
+    addRow(runEndConfig.rewardCollectedLabel, String(this.rewards.collected));
+    addRow(runEndConfig.rewardDepthLabel, String(this.rewards.depthBonus));
+    addRow(
+      runEndConfig.rewardBossLabel,
+      String(this.rewards.bossBonus),
+      this.rewards.bossBonus > 0 ? textStyle(uiFont.sizes.hud, palette.heal) : value,
+    );
 
-    this.add.text(labelX, rowY(1), runEndConfig.rewardDepthLabel, muted);
-    this.add.text(valueX, rowY(1), String(this.rewards.depthBonus), value).setOrigin(1, 0);
+    if (hasMetaBonus) {
+      addRow(
+        runEndConfig.rewardMetaLabel,
+        `+${this.rewards.metaBonus}`,
+        textStyle(uiFont.sizes.hud, palette.resonance),
+      );
+    }
 
-    this.add.text(labelX, rowY(2), runEndConfig.rewardBossLabel, muted);
-    this.add
-      .text(
-        valueX,
-        rowY(2),
-        String(this.rewards.bossBonus),
-        this.rewards.bossBonus > 0 ? textStyle(uiFont.sizes.hud, palette.heal) : value,
-      )
-      .setOrigin(1, 0);
-
-    this.add.text(labelX, rowY(3), runEndConfig.rewardTotalLabel, muted);
-    this.add
-      .text(valueX, rowY(3), `+${this.rewards.total}`, textStyle(uiFont.sizes.hud, palette.shard))
-      .setOrigin(1, 0);
-
-    this.add.text(labelX, rowY(4), runEndConfig.metaTotalLabel, muted);
-    this.add
-      .text(valueX, rowY(4), String(this.metaShards), textStyle(uiFont.sizes.hud, palette.shard))
-      .setOrigin(1, 0);
+    addRow(
+      runEndConfig.rewardTotalLabel,
+      `+${this.rewards.total}`,
+      textStyle(uiFont.sizes.hud, palette.shard),
+    );
+    addRow(
+      runEndConfig.metaTotalLabel,
+      String(this.metaShards),
+      textStyle(uiFont.sizes.hud, palette.shard),
+    );
   }
 
   private createEchoBirth(centerX: number, centerY: number): void {

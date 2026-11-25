@@ -19,7 +19,7 @@ describe('computeRunRewards', () => {
   it('pays nothing extra for dying in the first room', () => {
     const rewards = computeRunRewards({ outcome: 'death', shardsCollected: 0, roomIndex: 0 });
 
-    expect(rewards).toEqual({ collected: 0, depthBonus: 0, bossBonus: 0, total: 0 });
+    expect(rewards).toEqual({ collected: 0, depthBonus: 0, bossBonus: 0, metaBonus: 0, total: 0 });
   });
 
   it('pays collected shards plus a bonus per cleared room', () => {
@@ -94,11 +94,67 @@ describe('computeRunRewards', () => {
 
     expect(rewards.bossBonus).toBe(0);
   });
+
+  it('adds the meta-tree shard bonus to the payout', () => {
+    const rewards = computeRunRewards({
+      outcome: 'death',
+      shardsCollected: 12,
+      roomIndex: 2,
+      shardMultiplier: 1.15,
+    });
+
+    // base 12 + 10 = 22, 15% is 3.3 floors to 3.
+    expect(rewards.metaBonus).toBe(3);
+    expect(rewards.total).toBe(25);
+  });
+
+  it('does not lose a whole shard to floating point', () => {
+    // 20 * 15% is exactly 3, but 1.15 - 1 is slightly below 0.15.
+    const rewards = computeRunRewards({
+      outcome: 'death',
+      shardsCollected: 20,
+      roomIndex: 0,
+      shardMultiplier: 1.15,
+    });
+
+    expect(rewards.metaBonus).toBe(3);
+    expect(rewards.total).toBe(23);
+  });
+
+  it('keeps the payout unchanged for a neutral or broken multiplier', () => {
+    const base = computeRunRewards({ outcome: 'death', shardsCollected: 12, roomIndex: 2 });
+    const broken = [1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 'x' as unknown as number];
+
+    for (const shardMultiplier of broken) {
+      const rewards = computeRunRewards({
+        outcome: 'death',
+        shardsCollected: 12,
+        roomIndex: 2,
+        shardMultiplier,
+      });
+
+      expect(rewards.metaBonus).toBe(0);
+      expect(rewards.total).toBe(base.total);
+    }
+  });
+
+  it('keeps the parts and the total consistent', () => {
+    const rewards = computeRunRewards({
+      outcome: 'victory',
+      shardsCollected: 20,
+      roomIndex: 3,
+      shardMultiplier: 1.5,
+    });
+
+    expect(rewards.total).toBe(
+      rewards.collected + rewards.depthBonus + rewards.bossBonus + rewards.metaBonus,
+    );
+  });
 });
 
 describe('grantRunRewards', () => {
   function payout(total: number): RunRewards {
-    return { collected: total, depthBonus: 0, bossBonus: 0, total };
+    return { collected: total, depthBonus: 0, bossBonus: 0, metaBonus: 0, total };
   }
 
   it('adds the payout to the meta currency', () => {

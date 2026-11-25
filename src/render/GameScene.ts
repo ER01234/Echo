@@ -5,7 +5,7 @@ import { enemyDefinitions, enemyRing } from '../data/enemies';
 import { gameUi } from '../data/game-ui';
 import { shardDrop } from '../data/loot';
 import { palette } from '../data/palette';
-import { playerConfig, playerStats } from '../data/player';
+import { playerConfig, playerLimits, playerStats } from '../data/player';
 import { SceneKey } from '../data/scenes';
 import type { RunOutcome } from '../data/run-end';
 import { simConfig } from '../data/sim';
@@ -16,6 +16,8 @@ import type { OrbitWeaponDefinition, WeaponDefinition, WeaponId } from '../data/
 import type { PortalDefinition } from '../data/portals';
 import { resolveHubSelection } from '../meta/hub';
 import { loadSave } from '../meta/save';
+import { metaRunBonuses } from '../meta/tree';
+import type { MetaRunBonuses } from '../meta/tree';
 import { createLocalStorageSaveStorage } from '../meta/storage';
 import type { Entity } from '../sim/entity';
 import { createRoomChoice } from '../sim/choice';
@@ -105,6 +107,11 @@ interface GameSceneData {
    * started without the hub) falls back to the saved hub selection.
    */
   readonly echo?: EchoSnapshot | null;
+  /**
+   * Bought meta-tree nodes. Passed by the hub so the run does not have to
+   * re-read the save; `undefined` falls back to the stored list.
+   */
+  readonly metaNodes?: readonly string[];
 }
 
 /**
@@ -120,6 +127,8 @@ export class GameScene extends Phaser.Scene {
   private world!: World;
   private player!: PlayerState;
   private runEcho: EchoSnapshot | null = null;
+  private metaNodes: readonly string[] = [];
+  private runBonuses: MetaRunBonuses = metaRunBonuses([]);
   private playerRing!: Phaser.GameObjects.Arc;
   private playerCore!: Phaser.GameObjects.Arc;
   private echoGlow: Phaser.GameObjects.Arc | null = null;
@@ -156,9 +165,11 @@ export class GameScene extends Phaser.Scene {
   create(data: GameSceneData = {}): void {
     this.world = new World({ seed: simConfig.defaultRunSeed });
     this.runEcho = data.echo === undefined ? this.savedEcho() : data.echo;
+    this.metaNodes = data.metaNodes ?? this.savedMetaNodes();
+    this.runBonuses = metaRunBonuses(this.metaNodes);
 
-    const stats = data.stats ?? new StatBlock(playerStats);
-    const weapons = data.weaponIds ?? [startingWeaponId];
+    const stats = data.stats ?? this.startingStats();
+    const weapons = data.weaponIds ?? this.startingWeapons();
     const tags =
       data.tags ?? new TagCounter(weapons.map((weaponId) => weaponDefinitions[weaponId].tag));
     const player = createPlayer(this.world, {
@@ -732,6 +743,40 @@ export class GameScene extends Phaser.Scene {
     return resolveHubSelection(save).echo;
   }
 
+  /** Same fallback for the meta tree when the scene is started directly. */
+  private savedMetaNodes(): readonly string[] {
+    const storage = createLocalStorageSaveStorage();
+    const { save } = loadSave(storage);
+
+    return save.meta.purchasedNodes;
+  }
+
+  /** Starting stats with the bought meta nodes already applied. */
+  private startingStats(): StatBlock {
+    const stats = new StatBlock(playerStats);
+
+    stats.addModifiers(this.runBonuses.playerModifiers);
+
+    return stats;
+  }
+
+  /** Starting weapons: the Spark Wand plus whatever the tree unlocked. */
+  private startingWeapons(): readonly WeaponId[] {
+    const weapons: WeaponId[] = [startingWeaponId];
+
+    for (const id of this.runBonuses.startingWeapons) {
+      if (weapons.length >= playerLimits.maxWeapons) {
+        break;
+      }
+
+      if (!weapons.includes(id)) {
+        weapons.push(id);
+      }
+    }
+
+    return weapons;
+  }
+
   /**
    * Bring the Echo chosen in the hub into the run.
    *
@@ -745,7 +790,10 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    const echo = spawnEcho(this.world, snapshot);
+    const echo = spawnEcho(this.world, snapshot, {
+      powerBonus: this.runBonuses.echoPower,
+      statModifiers: this.runBonuses.echoModifiers,
+    });
 
     if (echo === null) {
       return;
@@ -1026,6 +1074,7 @@ export class GameScene extends Phaser.Scene {
       roomIndex,
       eliteRoom,
       echo: this.runEcho,
+      metaNodes: this.metaNodes,
     });
   }
 

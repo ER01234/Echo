@@ -728,6 +728,7 @@ describe('meta layer boundaries', () => {
       'reward.ts',
       'save.ts',
       'storage.ts',
+      'tree.ts',
     ]);
   });
 

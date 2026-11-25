@@ -24,6 +24,11 @@ describe('sceneOrder', () => {
     expect(sceneOrder.indexOf(SceneKey.Hub)).toBeLessThan(sceneOrder.indexOf(SceneKey.Game));
   });
 
+  it('keeps the meta tree between the hub and the run', () => {
+    expect(sceneOrder.indexOf(SceneKey.Hub)).toBeLessThan(sceneOrder.indexOf(SceneKey.Meta));
+    expect(sceneOrder.indexOf(SceneKey.Meta)).toBeLessThan(sceneOrder.indexOf(SceneKey.Game));
+  });
+
   it('leaves the game scene after boot', () => {
     expect(sceneOrder.indexOf(SceneKey.Boot)).toBeLessThan(sceneOrder.indexOf(SceneKey.Game));
   });

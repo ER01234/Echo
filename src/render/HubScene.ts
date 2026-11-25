@@ -60,6 +60,7 @@ export class HubScene extends Phaser.Scene {
   private statusText!: Phaser.GameObjects.Text;
   private echoKeys: Phaser.Input.Keyboard.Key[] = [];
   private launchKeys: Phaser.Input.Keyboard.Key[] = [];
+  private treeKey!: Phaser.Input.Keyboard.Key;
   private launching = false;
 
   constructor() {
@@ -100,6 +101,10 @@ export class HubScene extends Phaser.Scene {
 
     if (this.launchKeys.some((key) => Phaser.Input.Keyboard.JustDown(key))) {
       this.launch();
+    }
+
+    if (Phaser.Input.Keyboard.JustDown(this.treeKey)) {
+      this.openTree();
     }
   }
 
@@ -378,6 +383,30 @@ export class HubScene extends Phaser.Scene {
       palette.echo,
     ).setOrigin(0.5);
 
+    const tree = this.add
+      .rectangle(
+        layout.treeButtonX,
+        layout.buttonY,
+        layout.treeButtonWidth,
+        layout.buttonHeight,
+        toColor(palette.resonance),
+        0.1,
+      )
+      .setStrokeStyle(2, toColor(palette.resonance))
+      .setInteractive({ useHandCursor: true });
+
+    tree.on('pointerover', () => tree.setFillStyle(toColor(palette.resonance), 0.2));
+    tree.on('pointerout', () => tree.setFillStyle(toColor(palette.resonance), 0.1));
+    tree.on('pointerdown', () => this.openTree());
+
+    this.text(
+      layout.treeButtonX,
+      layout.buttonY,
+      `${hubConfig.treeLabel} [${hubConfig.treeKey}]`,
+      sizes.status,
+      palette.resonance,
+    ).setOrigin(0.5);
+
     this.text(centerX, layout.hintY, hubConfig.hint, sizes.hint, palette.muted).setOrigin(0.5);
 
     if (this.echoes.length === 0) {
@@ -414,6 +443,17 @@ export class HubScene extends Phaser.Scene {
       keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
       keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER),
     ];
+    this.treeKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.T);
+  }
+
+  /** Open the permanent upgrade tree; it reads and writes the same save. */
+  private openTree(): void {
+    if (this.launching) {
+      return;
+    }
+
+    this.launching = true;
+    this.scene.start(SceneKey.Meta, {});
   }
 
   private selectCharacter(id: CharacterId): void {

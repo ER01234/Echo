@@ -4,6 +4,7 @@ import { SceneKey, sceneOrder } from './data/scenes';
 import { BootScene } from './render/BootScene';
 import { GameScene } from './render/GameScene';
 import { HubScene } from './render/HubScene';
+import { MetaScene } from './render/MetaScene';
 import { RunEndScene } from './render/RunEndScene';
 import { StagingScene } from './render/StagingScene';
 import { loadUiFont } from './render/load-font';
@@ -12,6 +13,7 @@ import { loadUiFont } from './render/load-font';
 const sceneClasses = {
   [SceneKey.Boot]: BootScene,
   [SceneKey.Hub]: HubScene,
+  [SceneKey.Meta]: MetaScene,
   [SceneKey.Game]: GameScene,
   [SceneKey.RunEnd]: RunEndScene,
   [SceneKey.Staging]: StagingScene,

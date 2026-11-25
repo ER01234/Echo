@@ -7,6 +7,7 @@
 export const SceneKey = {
   Boot: 'BootScene',
   Hub: 'HubScene',
+  Meta: 'MetaScene',
   Game: 'GameScene',
   RunEnd: 'RunEndScene',
   Staging: 'StagingScene',
@@ -21,6 +22,7 @@ export type SceneKey = (typeof SceneKey)[keyof typeof SceneKey];
 export const sceneOrder: readonly SceneKey[] = [
   SceneKey.Boot,
   SceneKey.Hub,
+  SceneKey.Meta,
   SceneKey.Game,
   SceneKey.RunEnd,
   SceneKey.Staging,

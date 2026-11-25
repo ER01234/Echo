@@ -18,6 +18,11 @@ export interface RunRewardInput {
   readonly shardsCollected: number;
   /** Index of the room the run ended in; the boss arena is the last index. */
   readonly roomIndex: number;
+  /**
+   * Permanent shard bonus from the meta tree (task 3.7). `1` or a broken value
+   * means no bonus; the extra shards are reported as `metaBonus`.
+   */
+  readonly shardMultiplier?: number;
 }
 
 export interface RunRewards {
@@ -27,6 +32,8 @@ export interface RunRewards {
   readonly depthBonus: number;
   /** Shards for the boss; zero unless the run was won. */
   readonly bossBonus: number;
+  /** Extra shards granted by the meta tree; already part of `total`. */
+  readonly metaBonus: number;
   readonly total: number;
 }
 
@@ -58,9 +65,21 @@ export function computeRunRewards(input: RunRewardInput): RunRewards {
   );
   const depthBonus = clearedRooms * runEndConfig.shardsPerRoom;
   const bossBonus = input.outcome === 'victory' ? runEndConfig.bossBonus : 0;
-  const total = clampInteger(collected + depthBonus + bossBonus, 0, saveLimits.maxCurrency);
+  const base = collected + depthBonus + bossBonus;
+  const multiplier =
+    typeof input.shardMultiplier === 'number' && Number.isFinite(input.shardMultiplier)
+      ? Math.max(1, input.shardMultiplier)
+      : 1;
+  // The epsilon keeps 20 * 15% from flooring to 2 because 1.15 - 1 is slightly
+  // below 0.15 in binary floating point.
+  const metaBonus = clampInteger(
+    Math.floor(base * (multiplier - 1) + 1e-9),
+    0,
+    saveLimits.maxCurrency,
+  );
+  const total = clampInteger(base + metaBonus, 0, saveLimits.maxCurrency);
 
-  return { collected, depthBonus, bossBonus, total };
+  return { collected, depthBonus, bossBonus, metaBonus, total };
 }
 
 /**

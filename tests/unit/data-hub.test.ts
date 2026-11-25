@@ -99,6 +99,8 @@ describe('hub layout', () => {
       hubConfig.noEchoHint,
       hubConfig.startLabel,
       hubConfig.startKey,
+      hubConfig.treeLabel,
+      hubConfig.treeKey,
       hubConfig.hint,
     ];
 
@@ -143,5 +145,13 @@ describe('hub layout', () => {
     expect(hubConfig.layout.padding * 2).toBeLessThan(hubConfig.layout.characterWidth);
     expect(hubConfig.layout.cardBodyOffset).toBeLessThan(hubConfig.layout.characterHeight);
     expect(hubConfig.layout.cardBodyOffset).toBeLessThan(hubConfig.layout.echoHeight);
+  });
+
+  it('places the tree button clear of the launch button', () => {
+    const layout = hubConfig.layout;
+    const treeRight = layout.treeButtonX + layout.treeButtonWidth / 2;
+    const launchLeft = gameConfig.width / 2 - layout.buttonWidth / 2;
+
+    expect(treeRight).toBeLessThan(launchLeft);
   });
 });

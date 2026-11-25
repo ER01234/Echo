@@ -31,7 +31,9 @@ export const hubConfig = {
   noEchoHint: 'ПОКА НЕТ ЭХО — СЫГРАЙ ЗАБЕГ, ЧТОБЫ РОДИТЬ ПЕРВОЕ',
   startLabel: 'НАЧАТЬ ЗАБЕГ',
   startKey: 'ПРОБЕЛ',
-  hint: 'КЛИК — ПЕРСОНАЖ · 1–4 — ЭХО · ПРОБЕЛ — В ЗАБЕГ',
+  treeLabel: 'ДЕРЕВО',
+  treeKey: 'T',
+  hint: 'КЛИК — ПЕРСОНАЖ · 1–4 — ЭХО · T — ДЕРЕВО · ПРОБЕЛ — В ЗАБЕГ',
   separator: ' · ',
   /** Cells after the Echo slots hold the "no Echo" choice. */
   choiceCells: echoConfig.maxSlots + 1,
@@ -75,6 +77,8 @@ export const hubConfig = {
     buttonY: 588,
     buttonWidth: 440,
     buttonHeight: 58,
+    treeButtonX: 260,
+    treeButtonWidth: 260,
     hintY: 638,
     statusY: 682,
     /** Inner offsets inside a card, from its top edge. */

@@ -1,6 +1,7 @@
 import { echoCombatConfig } from '../data/echo';
 import type { EchoSnapshot } from '../data/echo';
 import { playerStats } from '../data/player';
+import type { StatModifier } from '../data/stats';
 import { upgradeDefinitions, upgradeModifiers } from '../data/upgrades';
 import type { UpgradeDefinition } from '../data/upgrades';
 import { weaponDefinitions } from '../data/weapons';
@@ -89,12 +90,29 @@ function createEchoWeapons(snapshot: EchoSnapshot): EquippedWeapon[] {
 }
 
 /**
+ * Extra tuning supplied by the meta tree (task 3.7).
+ *
+ * The snapshot alone defines the Echo; these options let permanent upgrades
+ * raise its power or add stats without changing what the run recorded.
+ */
+export interface EchoSpawnOptions {
+  /** Added to the depth power, still capped at `echoCombatConfig.maxPower`. */
+  readonly powerBonus?: number;
+  /** Applied after the snapshot's passives, e.g. meta-node modifiers. */
+  readonly statModifiers?: readonly StatModifier[];
+}
+
+/**
  * Spawn the Echo next to the player and attach it to the world.
  *
  * Returns null when the entity pool is exhausted. The ghost reuses the body
  * kind `echo` so enemies and their projectiles keep ignoring it.
  */
-export function spawnEcho(world: World, snapshot: EchoSnapshot): EchoState | null {
+export function spawnEcho(
+  world: World,
+  snapshot: EchoSnapshot,
+  options: EchoSpawnOptions = {},
+): EchoState | null {
   const player = world.player;
   const x =
     player === null ? world.arenaWidth / 2 : player.entity.x - echoCombatConfig.followDistance;
@@ -109,12 +127,17 @@ export function spawnEcho(world: World, snapshot: EchoSnapshot): EchoState | nul
     return null;
   }
 
+  const stats = createEchoStats(snapshot);
+
+  stats.addModifiers(options.statModifiers ?? []);
+
+  const powerBonus = Number.isFinite(options.powerBonus) ? Math.max(0, options.powerBonus ?? 0) : 0;
   const echo: EchoState = {
     entity,
     snapshot,
-    stats: createEchoStats(snapshot),
+    stats,
     weapons: createEchoWeapons(snapshot),
-    power: echoPower(snapshot.depthReached),
+    power: Math.min(echoCombatConfig.maxPower, echoPower(snapshot.depthReached) + powerBonus),
   };
 
   world.echo = echo;
