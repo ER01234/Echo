@@ -86,6 +86,7 @@ interface GameSceneData {
   readonly stats?: StatBlock;
   readonly tags?: TagCounter;
   readonly weaponIds?: readonly WeaponId[];
+  readonly upgradeIds?: readonly string[];
   readonly hp?: number;
   readonly shards?: number;
   readonly roomIndex?: number;
@@ -139,7 +140,12 @@ export class GameScene extends Phaser.Scene {
     const weapons = data.weaponIds ?? [startingWeaponId];
     const tags =
       data.tags ?? new TagCounter(weapons.map((weaponId) => weaponDefinitions[weaponId].tag));
-    const player = createPlayer(this.world, { stats, tags, weapons });
+    const player = createPlayer(this.world, {
+      stats,
+      tags,
+      weapons,
+      upgrades: data.upgradeIds,
+    });
 
     if (player === null) {
       throw new Error('GameScene could not spawn the player');
@@ -818,6 +824,7 @@ export class GameScene extends Phaser.Scene {
       stats: this.player.stats,
       tags: this.player.tags,
       weaponIds: this.player.weapons.map((weapon) => weapon.id),
+      upgradeIds: this.player.upgrades,
       hp: this.player.entity.hp,
       shards: this.world.shardsCollected,
       roomIndex,
@@ -852,6 +859,7 @@ export class GameScene extends Phaser.Scene {
       shards: this.world.shardsCollected,
       roomIndex: room?.roomIndex ?? 0,
       weaponIds: this.player.weapons.map((weapon) => weapon.id),
+      upgradeIds: this.player.upgrades,
       tags: this.player.tags.snapshot(),
       hp: this.player.entity.hp,
       maxHp: this.player.entity.maxHp,

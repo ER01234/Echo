@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { echoConfig } from '../data/echo';
+import type { EchoSnapshot } from '../data/echo';
 import { palette } from '../data/palette';
 import { runEndConfig } from '../data/run-end';
 import type { RunOutcome } from '../data/run-end';
@@ -7,10 +9,12 @@ import { tagLabels, tagPaletteKeys } from '../data/tags';
 import { uiFont } from '../data/typography';
 import { weaponDefinitions } from '../data/weapons';
 import type { WeaponId } from '../data/weapons';
+import { addEcho, createEchoSnapshot } from '../meta/echo';
 import { createEchoPreview } from '../meta/echo-preview';
 import type { EchoPreview } from '../meta/echo-preview';
 import { computeRunRewards, grantRunRewards } from '../meta/reward';
 import type { RunRewards } from '../meta/reward';
+import type { SaveData } from '../data/save';
 import { loadSave, writeSave } from '../meta/save';
 import { createLocalStorageSaveStorage } from '../meta/storage';
 import { emptyTagCounts } from '../sim/tags';
@@ -24,6 +28,7 @@ export interface RunEndSceneData {
   /** Room the run ended in; the boss arena is the last index. */
   readonly roomIndex?: number;
   readonly weaponIds?: readonly WeaponId[];
+  readonly upgradeIds?: readonly string[];
   readonly tags?: TagCounts;
   readonly hp?: number;
   readonly maxHp?: number;
@@ -43,19 +48,25 @@ function textStyle(size: number, color: string): Phaser.Types.GameObjects.Text.T
  * docs/02 section 12 calls the Echo birth "the main pleasure moment", so the
  * screen is a scene of its own instead of a two-line overlay: it animates the
  * run's build collapsing into a new Echo, shows what the death brought and
- * stores the meta shards through the save layer from task 3.1.
+ * stores both the meta shards and the Echo snapshot through the save layer.
  *
- * The Echo itself is only previewed here; snapshot storage, three slots and
- * eviction are task 3.3.
+ * The snapshot itself is built in `meta/echo.ts`; this scene only supplies the
+ * run data and renders the result, including the slot it landed in or the Echo
+ * it pushed out.
  */
 export class RunEndScene extends Phaser.Scene {
   private outcome: RunOutcome = 'death';
   private rewards!: RunRewards;
   private preview!: EchoPreview;
+  private echoSnapshot!: EchoSnapshot;
   private metaShards = 0;
   private saved = false;
+  private storedEcho = false;
+  private echoSlot = 0;
+  private evictedName: string | null = null;
   private tags: TagCounts = emptyTagCounts();
   private weaponIds: readonly WeaponId[] = [];
+  private upgradeIds: readonly string[] = [];
   private runShards = 0;
   private hp = 100;
   private maxHp = 100;
@@ -71,6 +82,7 @@ export class RunEndScene extends Phaser.Scene {
   create(data: RunEndSceneData = {}): void {
     this.outcome = data.outcome === 'victory' ? 'victory' : 'death';
     this.weaponIds = data.weaponIds ?? [];
+    this.upgradeIds = data.upgradeIds ?? [];
     this.tags = data.tags ?? emptyTagCounts();
     this.runShards = data.shards ?? 0;
     this.hp = data.hp ?? 100;
@@ -88,11 +100,21 @@ export class RunEndScene extends Phaser.Scene {
       tags: this.tags,
       depthIndex: roomIndex,
     });
+    this.echoSnapshot = createEchoSnapshot({
+      weaponIds: this.weaponIds,
+      upgradeIds: this.upgradeIds,
+      tags: this.tags,
+      depthIndex: roomIndex,
+      createdAt: Date.now(),
+    });
 
-    const persisted = this.persistRewards();
+    const persisted = this.persistRun();
 
     this.metaShards = persisted.total;
     this.saved = persisted.saved;
+    this.storedEcho = persisted.stored;
+    this.echoSlot = persisted.echoSlot;
+    this.evictedName = persisted.evicted?.name ?? null;
 
     this.cameras.main.setBackgroundColor(palette.void);
 
@@ -120,13 +142,33 @@ export class RunEndScene extends Phaser.Scene {
     }
   }
 
-  /** Read the meta save, add the payout and write it back. Never throws. */
-  private persistRewards(): { total: number; saved: boolean } {
+  /**
+   * Read the meta save, add the payout and the Echo, write it back once.
+   *
+   * Both changes go into the same document so a save can never contain shards
+   * without the Echo that earned them (or the other way around). Never throws:
+   * an unavailable storage reports `saved: false` and the screen says so.
+   */
+  private persistRun(): {
+    total: number;
+    saved: boolean;
+    stored: boolean;
+    echoSlot: number;
+    evicted: EchoSnapshot | null;
+  } {
     const storage = createLocalStorageSaveStorage();
     const { save } = loadSave(storage);
-    const updated = grantRunRewards(save, this.rewards);
+    const echoResult = addEcho(save.echoes, this.echoSnapshot);
+    const rewarded = grantRunRewards(save, this.rewards);
+    const updated: SaveData = { ...rewarded, echoes: [...echoResult.echoes] };
 
-    return { total: updated.meta.shards, saved: writeSave(storage, updated) };
+    return {
+      total: updated.meta.shards,
+      saved: writeSave(storage, updated),
+      stored: echoResult.stored,
+      echoSlot: echoResult.stored ? updated.echoes.length : 0,
+      evicted: echoResult.evicted,
+    };
   }
 
   private createHeading(width: number): void {
@@ -371,7 +413,7 @@ export class RunEndScene extends Phaser.Scene {
       .text(
         centerX,
         layout.bornLabelY,
-        runEndConfig.echoBornLabel,
+        this.echoStatusLabel(),
         textStyle(uiFont.sizes.debug, palette.muted),
       )
       .setOrigin(0.5)
@@ -380,7 +422,7 @@ export class RunEndScene extends Phaser.Scene {
       .text(
         centerX,
         layout.nameY,
-        this.preview.name,
+        this.echoSnapshot.name,
         textStyle(uiFont.sizes.subtitle, palette.echo),
       )
       .setOrigin(0.5)
@@ -401,7 +443,7 @@ export class RunEndScene extends Phaser.Scene {
       .text(
         width / 2,
         layout.savedY,
-        this.saved ? runEndConfig.savedLabel : runEndConfig.saveFailedLabel,
+        this.saveStatusLabel(),
         textStyle(uiFont.sizes.debug, this.saved ? palette.heal : palette.danger),
       )
       .setOrigin(0.5);
@@ -414,6 +456,32 @@ export class RunEndScene extends Phaser.Scene {
         textStyle(uiFont.sizes.hud, palette.echo),
       )
       .setOrigin(0.5);
+  }
+
+  /** "РОДИЛОСЬ ЭХО · СЛОТ 2 ИЗ 3" (or why the Echo did not fit). */
+  private echoStatusLabel(): string {
+    if (!this.saved) {
+      return runEndConfig.echoBornLabel;
+    }
+
+    if (!this.storedEcho) {
+      return `${runEndConfig.echoBornLabel}${runEndConfig.statusSeparator}${runEndConfig.echoTooWeakLabel}`;
+    }
+
+    return `${runEndConfig.echoBornLabel}${runEndConfig.statusSeparator}${runEndConfig.echoSlotLabel} ${this.echoSlot} ${runEndConfig.echoOf} ${echoConfig.maxSlots}`;
+  }
+
+  /** Save confirmation, with the evicted Echo when the store was full. */
+  private saveStatusLabel(): string {
+    if (!this.saved) {
+      return runEndConfig.saveFailedLabel;
+    }
+
+    if (this.evictedName === null) {
+      return runEndConfig.savedLabel;
+    }
+
+    return `${runEndConfig.savedLabel}${runEndConfig.statusSeparator}${runEndConfig.evictedLabel}: ${this.evictedName}`;
   }
 
   private depthValue(): string {

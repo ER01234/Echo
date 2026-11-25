@@ -150,6 +150,7 @@ export function applyUpgrade(player: PlayerState, upgrade: UpgradeDefinition): v
 
   player.stats.addModifiers(upgradeModifiers(upgrade));
   player.tags.add(upgrade.tags);
+  player.upgrades.push(upgrade.id);
 
   const afterMaxHp = player.stats.get('maxHp');
   player.entity.maxHp = afterMaxHp;

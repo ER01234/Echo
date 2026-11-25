@@ -216,6 +216,29 @@ describe('applying an upgrade', () => {
     expect(player.entity.hp).toBe(playerStats.maxHp + 40);
   });
 
+  it('records every picked upgrade id for the Echo snapshot', () => {
+    const player = makePlayer();
+
+    applyUpgrade(player, upgradeDefinitions.honedEdge);
+    applyUpgrade(player, upgradeDefinitions.thickHide);
+
+    expect(player.upgrades).toEqual(['honedEdge', 'thickHide']);
+  });
+
+  it('copies picked upgrades into a player created for the next room', () => {
+    const picked = ['honedEdge', 'wideMagnet'];
+    const world = new World({ seed: 2 });
+    const player = createPlayer(world, { upgrades: picked });
+
+    if (player === null) {
+      throw new Error('test world could not spawn a player');
+    }
+
+    expect(player.upgrades).toEqual(picked);
+    player.upgrades.push('quickSteps');
+    expect(picked).toEqual(['honedEdge', 'wideMagnet']);
+  });
+
   it('clamps current HP when a modifier lowers max HP', () => {
     const player = makePlayer();
     const drain: UpgradeDefinition = {

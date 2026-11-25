@@ -53,8 +53,8 @@ const migrationChainToThree: SaveMigration[] = [
 ];
 
 describe('save schema data', () => {
-  it('pins the first schema version and two distinct slots', () => {
-    expect(saveSchemaVersion).toBe(1);
+  it('pins the current schema version and two distinct slots', () => {
+    expect(saveSchemaVersion).toBe(2);
     expect(saveKeys.primary).not.toBe(saveKeys.backup);
     expect(saveSources).toEqual(['primary', 'backup', 'default']);
     expect(saveDefaults).toEqual({ shards: 0, memory: 0 });
@@ -74,6 +74,7 @@ describe('save schema data', () => {
     expect(first).toEqual({
       schemaVersion: saveSchemaVersion,
       meta: { shards: 0, memory: 0, purchasedNodes: [] },
+      echoes: [],
     });
 
     first.meta.shards = 5;
@@ -96,6 +97,7 @@ describe('sanitizeSave', () => {
     expect(save).toEqual({
       schemaVersion: saveSchemaVersion,
       meta: { shards: 120, memory: 3, purchasedNodes: ['power1', 'vitality'] },
+      echoes: [],
     });
   });
 
@@ -185,7 +187,7 @@ describe('sanitizeSave', () => {
       meta: { shards: 1, evil: 2, purchasedNodes: [] },
     });
 
-    expect(Object.keys(save).sort()).toEqual(['meta', 'schemaVersion']);
+    expect(Object.keys(save).sort()).toEqual(['echoes', 'meta', 'schemaVersion']);
     expect(Object.keys(save.meta).sort()).toEqual(['memory', 'purchasedNodes', 'shards']);
   });
 
@@ -328,6 +330,7 @@ describe('loadSave', () => {
     expect(result.save).toEqual({
       schemaVersion: saveSchemaVersion,
       meta: { shards: 0, memory: 0, purchasedNodes: ['power1'] },
+      echoes: [],
     });
   });
 
@@ -399,6 +402,7 @@ describe('writeSave', () => {
     expect(stored).toEqual({
       schemaVersion: saveSchemaVersion,
       meta: { shards: 0, memory: 0, purchasedNodes: ['keep'] },
+      echoes: [],
     });
   });
 
@@ -434,8 +438,28 @@ describe('writeSave', () => {
 });
 
 describe('migrations', () => {
-  it('ships no upgrade steps while v1 is the first schema', () => {
-    expect(saveMigrations).toHaveLength(0);
+  it('ships the v1 to v2 step that adds the Echo slots', () => {
+    expect(saveMigrations).toHaveLength(1);
+    expect(saveMigrations[0].from).toBe(1);
+    expect(saveMigrations[0].to).toBe(2);
+  });
+
+  it('migrates a v1 save by adding empty Echo slots', () => {
+    const storage = createMemoryStorage({
+      [saveKeys.primary]: JSON.stringify({
+        schemaVersion: 1,
+        meta: { shards: 24, memory: 1, purchasedNodes: ['power1'] },
+      }),
+    });
+
+    const result = loadSave(storage);
+
+    expect(result.source).toBe('primary');
+    expect(result.save).toEqual({
+      schemaVersion: saveSchemaVersion,
+      meta: { shards: 24, memory: 1, purchasedNodes: ['power1'] },
+      echoes: [],
+    });
   });
 
   it('leaves a current-version document untouched', () => {
@@ -530,12 +554,13 @@ describe('migrations', () => {
     const storage = createMemoryStorage({
       [saveKeys.primary]: JSON.stringify({ schemaVersion: 0, shards: 12 }),
     });
-    const result = loadSave(storage, [legacyStep]);
+    const result = loadSave(storage, [...saveMigrations, legacyStep]);
 
     expect(result.source).toBe('primary');
     expect(result.save).toEqual({
       schemaVersion: saveSchemaVersion,
       meta: { shards: 12, memory: 0, purchasedNodes: [] },
+      echoes: [],
     });
   });
 
@@ -612,7 +637,13 @@ describe('meta layer boundaries', () => {
     .sort();
 
   it('ships exactly the expected modules', () => {
-    expect(metaSources).toEqual(['echo-preview.ts', 'reward.ts', 'save.ts', 'storage.ts']);
+    expect(metaSources).toEqual([
+      'echo-preview.ts',
+      'echo.ts',
+      'reward.ts',
+      'save.ts',
+      'storage.ts',
+    ]);
   });
 
   it('keeps the pure meta modules free of storage, DOM and clock access', () => {

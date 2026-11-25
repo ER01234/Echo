@@ -1,7 +1,8 @@
 import { saveDefaults, saveKeys, saveLimits, saveSchemaVersion, type SaveData } from '../data/save';
+import { sanitizeEchoes } from './echo';
 
 /**
- * Save layer for meta progression: schema v1, migrations, garbage protection
+ * Save layer for meta progression: schema, migrations, garbage protection
  * and the backup slot.
  *
  * This module is pure on purpose. It knows nothing about `window`, the clock or
@@ -37,12 +38,18 @@ export interface SaveMigration {
 }
 
 /**
- * Shipped schema upgrades. Version 1 is the first schema, so there is nothing
- * to upgrade yet; task 3.3 appends the v1 -> v2 step for Echo snapshots.
+ * Shipped schema upgrades. Version 1 stored currencies and meta nodes; version
+ * 2 adds the Echo slots, so its step only has to create the empty list.
  */
-export const saveMigrations: readonly SaveMigration[] = [];
+export const saveMigrations: readonly SaveMigration[] = [
+  {
+    from: 1,
+    to: 2,
+    migrate: (save) => ({ ...save, echoes: [] }),
+  },
+];
 
-/** A new account: current version, zero currencies, empty tree. */
+/** A new account: current version, zero currencies, empty tree and Echoes. */
 export function createDefaultSave(): SaveData {
   return {
     schemaVersion: saveSchemaVersion,
@@ -51,6 +58,7 @@ export function createDefaultSave(): SaveData {
       memory: saveDefaults.memory,
       purchasedNodes: [],
     },
+    echoes: [],
   };
 }
 
@@ -146,6 +154,7 @@ export function sanitizeSave(raw: unknown): SaveData {
       memory: readCurrency(ownValue(meta, 'memory'), saveDefaults.memory),
       purchasedNodes: readNodeIds(ownValue(meta, 'purchasedNodes')),
     },
+    echoes: sanitizeEchoes(ownValue(source, 'echoes')),
   };
 }
 

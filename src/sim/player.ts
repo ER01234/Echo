@@ -21,6 +21,8 @@ export interface PlayerState {
   readonly tags: TagCounter;
   /** Up to four equipped weapons, starting with the Spark Wand. */
   readonly weapons: EquippedWeapon[];
+  /** Picked passive upgrade ids in pick order; feeds the Echo snapshot. */
+  readonly upgrades: string[];
   alive: boolean;
   /** Seconds of invulnerability left. */
   invulnerableFor: number;
@@ -44,6 +46,8 @@ export interface CreatePlayerOptions {
   tags?: TagCounter;
   /** Starting loadout; the Spark Wand is used when omitted. */
   weapons?: readonly WeaponId[];
+  /** Upgrades already picked, carried across room restarts. */
+  upgrades?: readonly string[];
 }
 
 interface MoveIntent {
@@ -108,6 +112,7 @@ export function createPlayer(world: World, options: CreatePlayerOptions = {}): P
     stats,
     tags: options.tags ?? new TagCounter(),
     weapons: (options.weapons ?? [startingWeaponId]).map(createWeaponState),
+    upgrades: [...(options.upgrades ?? [])],
     alive: true,
     invulnerableFor: 0,
     dashCooldownFor: 0,

@@ -1,13 +1,14 @@
+import type { EchoSnapshot } from './echo';
+
 /**
  * Persisted meta-progression save (docs/03-tech-architecture.md, section 3
  * "Меры"; docs/02-game-design.md, sections 6 and 8).
  *
- * Schema v1 deliberately stores only what the meta layer needs today: the two
- * currencies and the bought meta-tree nodes. Echo snapshots arrive with task
- * 3.3 and a schema v2 migration, so the document can grow without breaking
- * saves that already exist in players' browsers.
+ * Schema v1 stored the two currencies and the bought meta-tree nodes. Schema v2
+ * adds the three Echo slots; the v1 -> v2 migration fills them with an empty
+ * list, so saves from task 3.1 keep working.
  */
-export const saveSchemaVersion = 1;
+export const saveSchemaVersion = 2;
 
 /**
  * Storage keys. The schema version lives inside the document, not in the key,
@@ -51,4 +52,6 @@ export interface SaveMetaProgress {
 export interface SaveData {
   schemaVersion: number;
   meta: SaveMetaProgress;
+  /** Echoes born by finished runs, newest first (docs/02 section 6). */
+  echoes: EchoSnapshot[];
 }

@@ -138,6 +138,7 @@ describe('grantRunRewards', () => {
     const broken = {
       schemaVersion: 1,
       meta: { shards: Number.NaN, memory: 0, purchasedNodes: [] },
+      echoes: [],
     } as SaveData;
 
     expect(grantRunRewards(broken, payout(17)).meta.shards).toBe(17);
