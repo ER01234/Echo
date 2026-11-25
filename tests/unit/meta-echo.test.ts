@@ -12,6 +12,7 @@ import {
   createEchoSnapshot,
   sanitizeEchoes,
   sanitizeEchoSnapshot,
+  selectEcho,
 } from '../../src/meta/echo';
 import { createDefaultSave, loadSave, writeSave } from '../../src/meta/save';
 import type { SaveStorage } from '../../src/meta/save';
@@ -262,6 +263,55 @@ describe('sanitizeEchoes', () => {
 
     expect(store).toHaveLength(echoConfig.maxSlots);
     expect(store.map((echo) => echo.name)).toEqual(['E0', 'E1', 'E2']);
+  });
+});
+
+describe('selectEcho', () => {
+  it('returns null for an empty store', () => {
+    expect(selectEcho([])).toBeNull();
+    expect(selectEcho(null as unknown as EchoSnapshot[])).toBeNull();
+  });
+
+  it('picks the strongest Echo by depth', () => {
+    const store = [
+      snapshot({ name: 'A', depthReached: 1, createdAt: 100 }),
+      snapshot({ name: 'B', depthReached: 3, createdAt: 200 }),
+      snapshot({ name: 'C', depthReached: 2, createdAt: 300 }),
+    ];
+
+    expect(selectEcho(store)?.name).toBe('B');
+  });
+
+  it('breaks a depth tie with the newest Echo', () => {
+    const store = [
+      snapshot({ name: 'A', depthReached: 3, createdAt: 100 }),
+      snapshot({ name: 'B', depthReached: 3, createdAt: 300 }),
+      snapshot({ name: 'C', depthReached: 3, createdAt: 200 }),
+    ];
+
+    expect(selectEcho(store)?.name).toBe('B');
+  });
+
+  it('ignores garbage entries', () => {
+    const store = [
+      null,
+      'nope',
+      snapshot({ name: 'A', depthReached: 2 }),
+    ] as unknown as EchoSnapshot[];
+
+    expect(selectEcho(store)?.name).toBe('A');
+  });
+
+  it('does not reorder or mutate the store', () => {
+    const store = [
+      snapshot({ name: 'A', depthReached: 1 }),
+      snapshot({ name: 'B', depthReached: 3 }),
+    ];
+    const before = [...store];
+
+    selectEcho(store);
+
+    expect(store).toEqual(before);
   });
 });
 

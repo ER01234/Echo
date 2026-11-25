@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { echoCombatConfig } from '../data/echo';
 import { enemyDefinitions, enemyRing } from '../data/enemies';
 import { gameUi } from '../data/game-ui';
 import { shardDrop } from '../data/loot';
@@ -10,11 +11,16 @@ import { simConfig } from '../data/sim';
 import { statusDefinitions } from '../data/statuses';
 import { uiFont } from '../data/typography';
 import { startingWeaponId, weaponDefinitions } from '../data/weapons';
-import type { WeaponDefinition, WeaponId } from '../data/weapons';
+import type { OrbitWeaponDefinition, WeaponDefinition, WeaponId } from '../data/weapons';
 import type { PortalDefinition } from '../data/portals';
+import { selectEcho } from '../meta/echo';
+import { loadSave } from '../meta/save';
+import { createLocalStorageSaveStorage } from '../meta/storage';
 import type { Entity } from '../sim/entity';
 import { createRoomChoice } from '../sim/choice';
 import type { ChoiceCard } from '../sim/choice';
+import type { EchoState } from '../sim/echo';
+import { spawnEcho } from '../sim/echo';
 import type { InputState } from '../sim/input';
 import { spawnEnemyRing } from '../sim/enemy';
 import type { PlayerState } from '../sim/player';
@@ -108,6 +114,12 @@ export class GameScene extends Phaser.Scene {
   private player!: PlayerState;
   private playerRing!: Phaser.GameObjects.Arc;
   private playerCore!: Phaser.GameObjects.Arc;
+  private echoGlow: Phaser.GameObjects.Arc | null = null;
+  private echoRing: Phaser.GameObjects.Arc | null = null;
+  private echoInner: Phaser.GameObjects.Arc | null = null;
+  private echoCore: Phaser.GameObjects.Arc | null = null;
+  private echoName: Phaser.GameObjects.Text | null = null;
+  private echoOrbitBlades: Phaser.GameObjects.Arc[] = [];
   private enemyCircles: Phaser.GameObjects.Arc[] = [];
   private statusRings: Phaser.GameObjects.Arc[] = [];
   private telegraphGraphics!: Phaser.GameObjects.Graphics;
@@ -156,6 +168,12 @@ export class GameScene extends Phaser.Scene {
     this.phase = 'combat';
     this.choice = null;
     this.portalChoice = null;
+    this.echoGlow = null;
+    this.echoRing = null;
+    this.echoInner = null;
+    this.echoCore = null;
+    this.echoName = null;
+    this.echoOrbitBlades = [];
     this.world.shardsCollected = data.shards ?? 0;
     createRoom(this.world, data.roomIndex ?? 0);
 
@@ -201,6 +219,8 @@ export class GameScene extends Phaser.Scene {
       .circle(player.entity.x, player.entity.y, playerConfig.radius * 0.35, colors.text, 1)
       .setDepth(11);
 
+    this.createRunEcho();
+
     camera.startFollow(this.playerRing, true, 0.2, 0.2);
 
     this.bindKeys();
@@ -236,6 +256,7 @@ export class GameScene extends Phaser.Scene {
     this.syncPuddles();
     this.syncPool(this.summonCircles, this.world.summons);
     this.syncOrbits();
+    this.syncEcho();
     this.syncProjectiles();
     this.syncEnemyProjectiles();
     this.syncPool(this.shardCircles, this.world.shards);
@@ -686,6 +707,159 @@ export class GameScene extends Phaser.Scene {
     for (; slot < this.orbitBlades.length; slot += 1) {
       this.orbitBlades[slot].setVisible(false);
     }
+  }
+
+  /**
+   * Bring the strongest stored Echo into this room.
+   *
+   * Until the hub (task 3.6) lets the player choose, `selectEcho` takes the
+   * strongest memory. The save is re-read per room, and nothing can change the
+   * store during a run, so every room gets the same ghost.
+   */
+  private createRunEcho(): void {
+    const storage = createLocalStorageSaveStorage();
+    const { save } = loadSave(storage);
+    const snapshot = selectEcho(save.echoes);
+
+    if (snapshot === null) {
+      return;
+    }
+
+    const echo = spawnEcho(this.world, snapshot);
+
+    if (echo === null) {
+      return;
+    }
+
+    const { x, y } = echo.entity;
+
+    this.echoGlow = this.add.circle(x, y, 30, colors.echo, 0.09).setDepth(8);
+    this.echoRing = this.add
+      .circle(x, y, 20, colors.echo, 0.05)
+      .setStrokeStyle(2, colors.echo, 0.55)
+      .setDepth(9);
+    this.echoInner = this.add
+      .circle(x, y, 12, colors.echo, 0.04)
+      .setStrokeStyle(1, colors.echo, 0.35)
+      .setDepth(9);
+    this.echoCore = this.add.circle(x, y, 4, colors.echo, 0.55).setDepth(9);
+    this.echoName = this.add
+      .text(x, y - echoCombatConfig.nameOffsetY, snapshot.name, {
+        fontFamily: uiFont.stack,
+        fontSize: `${uiFont.sizes.debug}px`,
+        color: palette.echo,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(12);
+
+    this.tweens.add({
+      targets: this.echoGlow,
+      scaleX: { from: 0.9, to: 1.12 },
+      scaleY: { from: 0.9, to: 1.12 },
+      alpha: { from: 0.08, to: 0.16 },
+      duration: 900,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+
+    const orbit = this.echoOrbitDefinition(echo);
+
+    if (orbit === null) {
+      return;
+    }
+
+    for (let index = 0; index < orbit.orbit.count; index += 1) {
+      this.echoOrbitBlades.push(
+        this.add
+          .circle(x, y, orbit.orbit.bladeRadius, toColor(palette[orbit.color]), 0.9)
+          .setStrokeStyle(1, colors.echo, 0.8)
+          .setDepth(10),
+      );
+    }
+  }
+
+  private echoOrbitDefinition(echo: EchoState): OrbitWeaponDefinition | null {
+    for (const weapon of echo.weapons) {
+      const definition: WeaponDefinition = weaponDefinitions[weapon.id];
+
+      if (definition.kind === 'orbit') {
+        return definition;
+      }
+    }
+
+    return null;
+  }
+
+  private syncEcho(): void {
+    const echo = this.world.echo;
+    const glow = this.echoGlow;
+    const ring = this.echoRing;
+    const inner = this.echoInner;
+    const core = this.echoCore;
+    const name = this.echoName;
+
+    if (glow === null || ring === null || inner === null || core === null || name === null) {
+      return;
+    }
+
+    if (echo === null || !echo.entity.active) {
+      glow.setVisible(false);
+      ring.setVisible(false);
+      inner.setVisible(false);
+      core.setVisible(false);
+      name.setVisible(false);
+
+      for (const blade of this.echoOrbitBlades) {
+        blade.setVisible(false);
+      }
+
+      return;
+    }
+
+    const { x, y } = echo.entity;
+
+    glow.setPosition(x, y).setVisible(true);
+    ring.setPosition(x, y).setVisible(true);
+    inner.setPosition(x, y).setVisible(true);
+    core.setPosition(x, y).setVisible(true);
+    name.setPosition(x, y - echoCombatConfig.nameOffsetY).setVisible(true);
+
+    if (this.echoOrbitBlades.length === 0) {
+      return;
+    }
+
+    const definition = this.echoOrbitDefinition(echo);
+
+    if (definition === null) {
+      for (const blade of this.echoOrbitBlades) {
+        blade.setVisible(false);
+      }
+
+      return;
+    }
+
+    const orbitWeapon = echo.weapons.find(
+      (weapon) => weaponDefinitions[weapon.id].kind === 'orbit',
+    );
+    const positions = orbitBladePositions(
+      x,
+      y,
+      definition.orbit.radius,
+      definition.orbit.count,
+      orbitWeapon?.angle ?? 0,
+    );
+
+    this.echoOrbitBlades.forEach((blade, index) => {
+      const position = positions[index];
+
+      if (position === undefined) {
+        blade.setVisible(false);
+        return;
+      }
+
+      blade.setPosition(position.x, position.y).setVisible(true);
+    });
   }
 
   private syncPool(

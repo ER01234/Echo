@@ -15,7 +15,7 @@ export const Team = {
 export type Team = (typeof Team)[keyof typeof Team];
 
 /** `'none'` only marks a free pool slot; it is never spawned. */
-export type EntityKind = 'none' | 'player' | 'enemy' | 'projectile' | 'pickup' | 'summon';
+export type EntityKind = 'none' | 'player' | 'enemy' | 'projectile' | 'pickup' | 'summon' | 'echo';
 
 /** Kinds that can actually enter the world. */
 export type SpawnableKind = Exclude<EntityKind, 'none'>;

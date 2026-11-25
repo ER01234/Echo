@@ -25,6 +25,31 @@ export const echoConfig = {
 
 export type EchoConfig = typeof echoConfig;
 
+/**
+ * Combat tuning for the Echo ally (task 3.4).
+ *
+ * docs/02 section 6 defines the power curve and the "2-3 cells" follow
+ * distance; the rest is prototype tuning kept next to the formula.
+ */
+export const echoCombatConfig = {
+  /** docs/02 section 6: power = 0.4 + 0.1 * depthIndex, capped at 1.2. */
+  powerBase: 0.4,
+  powerPerDepth: 0.1,
+  maxPower: 1.2,
+  /** Distance behind the player the ghost settles at, px (~2.3 grid cells). */
+  followDistance: 150,
+  /** Speed while catching up, px/s. */
+  followSpeed: 320,
+  /** Stop this close to the follow point so the ghost does not jitter. */
+  arriveDistance: 6,
+  /** Body radius for drawing and projectile spawn offsets. */
+  radius: 10,
+  /** Name label offset above the ghost, px. */
+  nameOffsetY: 28,
+} as const;
+
+export type EchoCombatConfig = typeof echoCombatConfig;
+
 /** One Echo exactly as docs/02 section 6 describes it. */
 export interface EchoSnapshot {
   /** Character id; `chronicler` until task 4.4 ships the character select. */

@@ -4,6 +4,8 @@ import type { BossState } from './boss';
 import { updateBoss } from './boss';
 import type { EffectState } from './effects';
 import { updateEffects } from './effects';
+import type { EchoState } from './echo';
+import { updateEcho } from './echo';
 import type { EnemyState } from './enemy';
 import { updateEnemies, updateEnemyContacts } from './enemy';
 import type { EnemyProjectileState } from './enemy-projectile';
@@ -112,6 +114,9 @@ export class World {
 
   /** Player controller attached to this world; `null` until one is created. */
   player: PlayerState | null = null;
+
+  /** Echo ally of the current run; `null` when the player brought none. */
+  echo: EchoState | null = null;
 
   /** Room being played; `null` for bare simulation tests. */
   room: RoomState | null = null;
@@ -296,6 +301,7 @@ export class World {
     updateEnemies(this);
     updateBoss(this);
     updateWeapons(this);
+    updateEcho(this);
     updatePuddles(this);
     updateShards(this);
 

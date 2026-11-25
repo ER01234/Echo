@@ -266,6 +266,31 @@ export function sanitizeEchoes(raw: unknown): EchoSnapshot[] {
   return echoes;
 }
 
+/**
+ * Pick the Echo that joins the next run.
+ *
+ * The hub (task 3.6) will let the player choose one or go without; until then
+ * the strongest stored Echo by `depthReached` is used, and a tie goes to the
+ * newer memory. An empty store means the run starts without a ghost.
+ */
+export function selectEcho(echoes: readonly EchoSnapshot[]): EchoSnapshot | null {
+  const store = sanitizeEchoes(echoes);
+  let best: EchoSnapshot | null = null;
+
+  for (const echo of store) {
+    if (best === null || echo.depthReached > best.depthReached) {
+      best = echo;
+      continue;
+    }
+
+    if (echo.depthReached === best.depthReached && echo.createdAt > best.createdAt) {
+      best = echo;
+    }
+  }
+
+  return best;
+}
+
 /** True when `candidate` ranks below `other`; ties lean towards the new Echo. */
 function isWeaker(candidate: EchoSnapshot, other: EchoSnapshot): boolean {
   if (candidate.depthReached !== other.depthReached) {
