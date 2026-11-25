@@ -35,6 +35,7 @@ describe('sim layer purity', () => {
       'puddle.ts',
       'rng.ts',
       'room.ts',
+      'run.ts',
       'stat-block.ts',
       'status.ts',
       'summon.ts',

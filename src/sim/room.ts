@@ -5,6 +5,7 @@ import { roomConfig, waveRecipes } from '../data/room';
 import { spawnBoss } from './boss';
 import { spawnEnemyRing } from './enemy';
 import { Rng } from './rng';
+import { isBossRoom } from './run';
 import type { World } from './world';
 
 export type RoomKind = 'wave' | 'boss';
@@ -160,7 +161,7 @@ export function createRoom(world: World, roomIndex = 0): RoomState {
     throw new Error('World already has a room');
   }
 
-  const kind: RoomKind = roomIndex >= roomConfig.bossRoomIndex ? 'boss' : 'wave';
+  const kind: RoomKind = isBossRoom(roomIndex) ? 'boss' : 'wave';
   const bossId = kind === 'boss' ? biomeDefinitions.ruins.bossId : null;
   const room: RoomState = {
     roomIndex,

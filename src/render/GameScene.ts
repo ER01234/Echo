@@ -4,6 +4,7 @@ import { gameUi } from '../data/game-ui';
 import { shardDrop } from '../data/loot';
 import { palette } from '../data/palette';
 import { playerConfig, playerStats } from '../data/player';
+import { SceneKey } from '../data/scenes';
 import { simConfig } from '../data/sim';
 import { statusDefinitions } from '../data/statuses';
 import { uiFont } from '../data/typography';
@@ -189,7 +190,7 @@ export class GameScene extends Phaser.Scene {
   override update(time: number, delta: number): void {
     if (this.phase !== 'combat') {
       if (this.phase === 'over' && Phaser.Input.Keyboard.JustDown(this.restartKey)) {
-        this.scene.restart();
+        this.scene.restart({});
       }
 
       return;
@@ -776,7 +777,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   private showBossVictory(): void {
-    this.finish(gameUi.bossVictoryTitle, gameUi.bossVictoryHint, palette.shard, false);
+    this.scene.start(SceneKey.Staging, {
+      hp: this.player.entity.hp,
+      maxHp: this.player.entity.maxHp,
+      shards: this.world.shardsCollected,
+      weaponIds: this.player.weapons.map((weapon) => weapon.id),
+    });
   }
 
   private finish(title: string, hint: string, color: string, hidePlayer: boolean): void {

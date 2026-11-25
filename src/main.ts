@@ -3,12 +3,14 @@ import { gameConfig } from './data/game-config';
 import { SceneKey, sceneOrder } from './data/scenes';
 import { BootScene } from './render/BootScene';
 import { GameScene } from './render/GameScene';
+import { StagingScene } from './render/StagingScene';
 import { loadUiFont } from './render/load-font';
 
 /** Every scene key from `sceneOrder` must be mapped to its scene class here. */
 const sceneClasses = {
   [SceneKey.Boot]: BootScene,
   [SceneKey.Game]: GameScene,
+  [SceneKey.Staging]: StagingScene,
 } as const;
 
 // Phaser bakes text into canvas textures as soon as a scene is created, so the
