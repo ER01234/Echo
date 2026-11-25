@@ -168,7 +168,7 @@ export class StagingScene extends Phaser.Scene {
     const width = stagingConfig.panelWidth;
     const height = stagingConfig.panelHeight;
     const left = centerX - width / 2;
-    const top = 330;
+    const top = stagingConfig.panelTop;
     const panel = this.add
       .rectangle(
         left,
@@ -191,15 +191,18 @@ export class StagingScene extends Phaser.Scene {
     this.add.text(labelX, top + 24 + rows, stagingConfig.shardsLabel, MUTED_STYLE);
     this.shardsValue = this.add.text(valueX, top + 24 + rows, '', ROW_STYLE).setOrigin(1, 0);
 
-    this.add.text(labelX, top + 24 + rows * 2, stagingConfig.weaponsLabel, MUTED_STYLE);
-    this.add
-      .text(valueX, top + 24 + rows * 2, this.weaponLabel(), ROW_STYLE)
-      .setOrigin(1, 0)
-      .setAlign('right')
-      .setWordWrapWidth(width - 200, true);
+    this.add.text(labelX, top + 24 + rows * 2, stagingConfig.depthLabel, MUTED_STYLE);
+    this.add.text(valueX, top + 24 + rows * 2, stagingConfig.depthValue, ROW_STYLE).setOrigin(1, 0);
 
-    this.add.text(labelX, top + 24 + rows * 3, stagingConfig.depthLabel, MUTED_STYLE);
-    this.add.text(valueX, top + 24 + rows * 3, stagingConfig.depthValue, ROW_STYLE).setOrigin(1, 0);
+    this.add.text(labelX, top + 24 + rows * 3, stagingConfig.weaponsLabel, MUTED_STYLE);
+    this.add
+      .text(labelX, top + 24 + rows * 3 + stagingConfig.weaponsLineGap, this.weaponLabel(), {
+        ...ROW_STYLE,
+        fontSize: `${uiFont.sizes.debug}px`,
+      })
+      .setOrigin(0, 0)
+      .setWordWrapWidth(width - 56, true)
+      .setLineSpacing(stagingConfig.weaponsLineSpacing);
 
     panel.setDepth(0);
   }

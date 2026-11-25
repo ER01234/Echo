@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import { saveLimits } from '../../src/data/save';
+import type { SaveData } from '../../src/data/save';
+import { runEndConfig } from '../../src/data/run-end';
+import type { RunOutcome } from '../../src/data/run-end';
+import { computeRunRewards, grantRunRewards } from '../../src/meta/reward';
+import type { RunRewards } from '../../src/meta/reward';
+import { createDefaultSave } from '../../src/meta/save';
+
+describe('run reward tuning', () => {
+  it('pays per cleared room and for the boss', () => {
+    expect(runEndConfig.shardsPerRoom).toBe(5);
+    expect(runEndConfig.bossBonus).toBe(100);
+    expect(runEndConfig.depthRoomsTotal).toBe(4);
+  });
+});
+
+describe('computeRunRewards', () => {
+  it('pays nothing extra for dying in the first room', () => {
+    const rewards = computeRunRewards({ outcome: 'death', shardsCollected: 0, roomIndex: 0 });
+
+    expect(rewards).toEqual({ collected: 0, depthBonus: 0, bossBonus: 0, total: 0 });
+  });
+
+  it('pays collected shards plus a bonus per cleared room', () => {
+    const rewards = computeRunRewards({ outcome: 'death', shardsCollected: 12, roomIndex: 2 });
+
+    expect(rewards.collected).toBe(12);
+    expect(rewards.depthBonus).toBe(2 * runEndConfig.shardsPerRoom);
+    expect(rewards.bossBonus).toBe(0);
+    expect(rewards.total).toBe(22);
+  });
+
+  it('counts the boss room as cleared on victory', () => {
+    const rewards = computeRunRewards({ outcome: 'victory', shardsCollected: 7, roomIndex: 3 });
+
+    expect(rewards.depthBonus).toBe(4 * runEndConfig.shardsPerRoom);
+    expect(rewards.bossBonus).toBe(runEndConfig.bossBonus);
+    expect(rewards.total).toBe(127);
+  });
+
+  it('pays less for dying on the boss than for winning', () => {
+    const death = computeRunRewards({ outcome: 'death', shardsCollected: 7, roomIndex: 3 });
+    const victory = computeRunRewards({ outcome: 'victory', shardsCollected: 7, roomIndex: 3 });
+
+    expect(death.bossBonus).toBe(0);
+    expect(death.total).toBeLessThan(victory.total);
+  });
+
+  const hostileShards: Array<[string, number, number]> = [
+    ['negative', -40, 0],
+    ['fractional', 12.9, 12],
+    ['NaN', Number.NaN, 0],
+    ['Infinity', Number.POSITIVE_INFINITY, 0],
+    ['huge', 1e12, saveLimits.maxCurrency],
+  ];
+
+  it.each(hostileShards)('clamps %s shards', (_label, value, expected) => {
+    const rewards = computeRunRewards({ outcome: 'death', shardsCollected: value, roomIndex: 0 });
+
+    expect(rewards.collected).toBe(expected);
+  });
+
+  const hostileRooms: Array<[string, number, number]> = [
+    ['negative', -3, 0],
+    ['fractional', 1.9, 1],
+    ['NaN', Number.NaN, 0],
+    ['Infinity', Number.POSITIVE_INFINITY, 0],
+    ['huge', 99, runEndConfig.depthRoomsTotal],
+  ];
+
+  it.each(hostileRooms)('clamps a %s room index', (_label, value, expected) => {
+    const rewards = computeRunRewards({ outcome: 'death', shardsCollected: 0, roomIndex: value });
+
+    expect(rewards.depthBonus).toBe(expected * runEndConfig.shardsPerRoom);
+  });
+
+  it('never exceeds the currency cap', () => {
+    const rewards = computeRunRewards({
+      outcome: 'victory',
+      shardsCollected: saveLimits.maxCurrency,
+      roomIndex: 3,
+    });
+
+    expect(rewards.total).toBe(saveLimits.maxCurrency);
+  });
+
+  it('treats an unknown outcome as a death', () => {
+    const rewards = computeRunRewards({
+      outcome: 'loss' as RunOutcome,
+      shardsCollected: 1,
+      roomIndex: 3,
+    });
+
+    expect(rewards.bossBonus).toBe(0);
+  });
+});
+
+describe('grantRunRewards', () => {
+  function payout(total: number): RunRewards {
+    return { collected: total, depthBonus: 0, bossBonus: 0, total };
+  }
+
+  it('adds the payout to the meta currency', () => {
+    const save = createDefaultSave();
+    save.meta.shards = 30;
+    save.meta.memory = 2;
+    save.meta.purchasedNodes = ['power1'];
+
+    const next = grantRunRewards(save, payout(45));
+
+    expect(next.meta.shards).toBe(75);
+    expect(next.meta.memory).toBe(2);
+    expect(next.meta.purchasedNodes).toEqual(['power1']);
+  });
+
+  it('returns a new document and never mutates the input', () => {
+    const save = createDefaultSave();
+    save.meta.shards = 10;
+    const before = JSON.parse(JSON.stringify(save)) as SaveData;
+
+    const next = grantRunRewards(save, payout(5));
+
+    expect(save).toEqual(before);
+    expect(next).not.toBe(save);
+    expect(next.meta).not.toBe(save.meta);
+    expect(next.meta.purchasedNodes).not.toBe(save.meta.purchasedNodes);
+  });
+
+  it('clamps at the currency cap', () => {
+    const save = createDefaultSave();
+    save.meta.shards = saveLimits.maxCurrency - 5;
+
+    expect(grantRunRewards(save, payout(500)).meta.shards).toBe(saveLimits.maxCurrency);
+  });
+
+  it('repairs a broken save before granting', () => {
+    const broken = {
+      schemaVersion: 1,
+      meta: { shards: Number.NaN, memory: 0, purchasedNodes: [] },
+    } as SaveData;
+
+    expect(grantRunRewards(broken, payout(17)).meta.shards).toBe(17);
+  });
+
+  it('accumulates across runs', () => {
+    let save = createDefaultSave();
+    save = grantRunRewards(save, payout(20));
+    save = grantRunRewards(save, payout(30));
+
+    expect(save.meta.shards).toBe(50);
+  });
+
+  it('ignores a garbage payout instead of wiping the currency', () => {
+    const save = createDefaultSave();
+    save.meta.shards = 5;
+    const garbage = {
+      collected: Number.NaN,
+      depthBonus: Number.NaN,
+      bossBonus: Number.NaN,
+      total: Number.NaN,
+    } as RunRewards;
+
+    expect(grantRunRewards(save, garbage).meta.shards).toBe(5);
+  });
+});

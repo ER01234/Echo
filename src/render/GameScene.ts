@@ -5,6 +5,7 @@ import { shardDrop } from '../data/loot';
 import { palette } from '../data/palette';
 import { playerConfig, playerStats } from '../data/player';
 import { SceneKey } from '../data/scenes';
+import type { RunOutcome } from '../data/run-end';
 import { simConfig } from '../data/sim';
 import { statusDefinitions } from '../data/statuses';
 import { uiFont } from '../data/typography';
@@ -238,7 +239,7 @@ export class GameScene extends Phaser.Scene {
     this.debugOverlay?.update(this.world, this.game.loop.actualFps, time);
 
     if (!this.player.alive) {
-      this.showDeath();
+      this.endRun('death');
     } else if (this.world.room?.status === 'won') {
       if (this.world.room.kind === 'boss') {
         this.showBossVictory();
@@ -724,10 +725,6 @@ export class GameScene extends Phaser.Scene {
     graphics.strokeRect(0, 0, arenaWidth, arenaHeight);
   }
 
-  private showDeath(): void {
-    this.finish(gameUi.deathTitle, gameUi.deathHint, palette.danger, true);
-  }
-
   /**
    * Freeze the room and offer the two post-room portals.
    *
@@ -833,11 +830,31 @@ export class GameScene extends Phaser.Scene {
   }
 
   private showBossVictory(): void {
-    this.scene.start(SceneKey.Staging, {
+    this.endRun('victory');
+  }
+
+  /**
+   * Hand the finished run to the run-end screen.
+   *
+   * The death and victory screens are one scene with an `outcome`: it animates
+   * the Echo birth, pays meta shards and offers the next step. Passing the run
+   * data here keeps the combat scene free of meta and save concerns.
+   */
+  private endRun(outcome: RunOutcome): void {
+    const room = this.world.room;
+
+    this.phase = 'over';
+    this.bossHud.hide();
+    this.cameras.main.stopFollow();
+
+    this.scene.start(SceneKey.RunEnd, {
+      outcome,
+      shards: this.world.shardsCollected,
+      roomIndex: room?.roomIndex ?? 0,
+      weaponIds: this.player.weapons.map((weapon) => weapon.id),
+      tags: this.player.tags.snapshot(),
       hp: this.player.entity.hp,
       maxHp: this.player.entity.maxHp,
-      shards: this.world.shardsCollected,
-      weaponIds: this.player.weapons.map((weapon) => weapon.id),
     });
   }
 

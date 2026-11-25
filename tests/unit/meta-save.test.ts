@@ -612,12 +612,10 @@ describe('meta layer boundaries', () => {
     .sort();
 
   it('ships exactly the expected modules', () => {
-    expect(metaSources).toEqual(['save.ts', 'storage.ts']);
+    expect(metaSources).toEqual(['echo-preview.ts', 'reward.ts', 'save.ts', 'storage.ts']);
   });
 
-  it('keeps save.ts free of storage, DOM and clock access', () => {
-    const source = readFileSync(join(metaDir, 'save.ts'), 'utf8');
-
+  it('keeps the pure meta modules free of storage, DOM and clock access', () => {
     const forbidden: Array<{ pattern: RegExp; reason: string }> = [
       { pattern: /\blocalStorage\b/, reason: 'touches storage' },
       { pattern: /\bwindow\./, reason: 'touches the DOM' },
@@ -627,8 +625,12 @@ describe('meta layer boundaries', () => {
       { pattern: /\bfetch\(/, reason: 'does network I/O' },
     ];
 
-    for (const { pattern, reason } of forbidden) {
-      expect(pattern.test(source), `save.ts ${reason}`).toBe(false);
+    for (const file of metaSources.filter((name) => name !== 'storage.ts')) {
+      const source = readFileSync(join(metaDir, file), 'utf8');
+
+      for (const { pattern, reason } of forbidden) {
+        expect(pattern.test(source), `${file} ${reason}`).toBe(false);
+      }
     }
   });
 

@@ -17,7 +17,12 @@ export const stagingConfig = {
   minHeal: 1,
   /** Summary panel size in game pixels. */
   panelWidth: 560,
-  panelHeight: 150,
+  panelHeight: 200,
+  /** Top edge of the summary panel; leaves room for the campfire above. */
+  panelTop: 310,
+  /** Gap between the weapons label and the wrapped weapon list. */
+  weaponsLineGap: 22,
+  weaponsLineSpacing: 6,
   /** Campfire centre, game pixels. */
   campfireY: 258,
   hpLabel: 'HP',
