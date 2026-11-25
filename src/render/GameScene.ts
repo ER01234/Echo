@@ -10,12 +10,15 @@ import { statusDefinitions } from '../data/statuses';
 import { uiFont } from '../data/typography';
 import { startingWeaponId, weaponDefinitions } from '../data/weapons';
 import type { WeaponDefinition, WeaponId } from '../data/weapons';
+import type { PortalDefinition } from '../data/portals';
 import type { Entity } from '../sim/entity';
 import { createRoomChoice } from '../sim/choice';
 import type { ChoiceCard } from '../sim/choice';
 import type { InputState } from '../sim/input';
+import { spawnEnemyRing } from '../sim/enemy';
 import type { PlayerState } from '../sim/player';
 import { createPlayer, isPlayerInvulnerable } from '../sim/player';
+import { applyPortalReward, rollPortals } from '../sim/portal';
 import { createRoom } from '../sim/room';
 import { StatBlock } from '../sim/stat-block';
 import { dominantStatus } from '../sim/status';
@@ -28,6 +31,7 @@ import { isDebugEnabled } from '../ui/debug-flag';
 import { BossHud } from './BossHud';
 import { DebugOverlay } from './DebugOverlay';
 import { Hud } from './Hud';
+import { PortalChoice } from './PortalChoice';
 import { UpgradeChoice } from './UpgradeChoice';
 
 const PROJECTILE_POOL_SIZE = 64;
@@ -84,6 +88,8 @@ interface GameSceneData {
   readonly hp?: number;
   readonly shards?: number;
   readonly roomIndex?: number;
+  /** Set by the elite portal; adds one extra elite to a wave room. */
+  readonly eliteRoom?: boolean;
 }
 
 /**
@@ -117,8 +123,9 @@ export class GameScene extends Phaser.Scene {
   private dashKey!: Phaser.Input.Keyboard.Key;
   private restartKey!: Phaser.Input.Keyboard.Key;
   private pendingDash = false;
-  private phase: 'combat' | 'choice' | 'over' = 'combat';
+  private phase: 'combat' | 'portal' | 'choice' | 'over' = 'combat';
   private choice: UpgradeChoice | null = null;
+  private portalChoice: PortalChoice | null = null;
 
   constructor() {
     super({ key: 'GameScene' });
@@ -141,8 +148,14 @@ export class GameScene extends Phaser.Scene {
     this.pendingDash = false;
     this.phase = 'combat';
     this.choice = null;
+    this.portalChoice = null;
     this.world.shardsCollected = data.shards ?? 0;
     createRoom(this.world, data.roomIndex ?? 0);
+
+    if (data.eliteRoom && this.world.room?.kind === 'wave') {
+      spawnEnemyRing(this.world, 'ruinWarden', 1);
+    }
+
     installSynergies(this.world);
 
     if (data.hp !== undefined) {
@@ -152,6 +165,8 @@ export class GameScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.choice?.destroy();
       this.choice = null;
+      this.portalChoice?.destroy();
+      this.portalChoice = null;
     });
 
     const camera = this.cameras.main;
@@ -228,7 +243,7 @@ export class GameScene extends Phaser.Scene {
       if (this.world.room.kind === 'boss') {
         this.showBossVictory();
       } else {
-        this.showChoice();
+        this.showPortals();
       }
     }
   }
@@ -714,7 +729,41 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Freeze the room and offer the post-room choice.
+   * Freeze the room and offer the two post-room portals.
+   *
+   * The first portal is always an upgrade, the second is a trade-off rolled
+   * from the run seed. Picking the upgrade continues into the familiar
+   * one-of-three screen; the other rewards apply immediately.
+   */
+  private showPortals(): void {
+    const room = this.world.room;
+
+    if (room === null) {
+      this.showVictory();
+      return;
+    }
+
+    const portals = rollPortals(this.world.seed, room.roomIndex);
+
+    this.phase = 'portal';
+    this.cameras.main.stopFollow();
+    this.portalChoice = new PortalChoice(this, portals, (portal) => this.choosePortal(portal));
+  }
+
+  private choosePortal(portal: PortalDefinition): void {
+    this.portalChoice = null;
+    applyPortalReward(this.player, this.world, portal);
+
+    if (portal.type === 'upgrade') {
+      this.showChoice();
+      return;
+    }
+
+    this.startNextRoom(portal.type === 'elite');
+  }
+
+  /**
+   * Freeze the room and offer the post-room upgrade choice.
    *
    * While a weapon slot is free, one card is a new weapon; otherwise all three
    * are passives. A missing room or an empty pool falls back to the milestone-1
@@ -745,13 +794,7 @@ export class GameScene extends Phaser.Scene {
     this.choice = new UpgradeChoice(this, cards, (card) => this.chooseCard(card));
   }
 
-  /**
-   * Apply the picked card and start the next room with the same build.
-   *
-   * This is a temporary room loop until task 2.9 adds the biome structure. The
-   * `StatBlock`, tag counter and weapon ids travel through the restart, so
-   * upgrades and equipment stack exactly once and survive the transition.
-   */
+  /** Apply the picked card and start the next room with the same build. */
   private chooseCard(card: ChoiceCard): void {
     if (card.kind === 'weapon') {
       equipWeapon(this.player, card.id);
@@ -759,9 +802,21 @@ export class GameScene extends Phaser.Scene {
       applyUpgrade(this.player, card.upgrade);
     }
 
+    this.choice = null;
+    this.startNextRoom(false);
+  }
+
+  /**
+   * Carry the build, HP and shards into the next room.
+   *
+   * `eliteRoom` is set only by the elite portal; it spawns one extra elite at
+   * the start of the next wave room.
+   */
+  private startNextRoom(eliteRoom: boolean): void {
     const roomIndex = (this.world.room?.roomIndex ?? 0) + 1;
 
     this.choice = null;
+    this.portalChoice = null;
     this.scene.restart({
       stats: this.player.stats,
       tags: this.player.tags,
@@ -769,6 +824,7 @@ export class GameScene extends Phaser.Scene {
       hp: this.player.entity.hp,
       shards: this.world.shardsCollected,
       roomIndex,
+      eliteRoom,
     });
   }
 

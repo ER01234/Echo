@@ -31,6 +31,7 @@ describe('sim layer purity', () => {
       'input.ts',
       'pickup.ts',
       'player.ts',
+      'portal.ts',
       'projectile.ts',
       'puddle.ts',
       'rng.ts',
