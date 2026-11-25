@@ -138,7 +138,7 @@ export class RunEndScene extends Phaser.Scene {
     }
 
     if (this.restartKeys.some((key) => Phaser.Input.Keyboard.JustDown(key))) {
-      this.startNewRun();
+      this.toHub();
     }
   }
 
@@ -555,7 +555,7 @@ export class RunEndScene extends Phaser.Scene {
 
   private advance(): void {
     if (this.outcome === 'death') {
-      this.startNewRun();
+      this.toHub();
       return;
     }
 
@@ -567,7 +567,8 @@ export class RunEndScene extends Phaser.Scene {
     });
   }
 
-  private startNewRun(): void {
-    this.scene.start(SceneKey.Game, {});
+  /** The run is over: the hub is where the next one is built (task 3.6). */
+  private toHub(): void {
+    this.scene.start(SceneKey.Hub, {});
   }
 }

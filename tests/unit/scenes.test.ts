@@ -19,6 +19,11 @@ describe('sceneOrder', () => {
     expect(sceneOrder[0]).toBe(SceneKey.Boot);
   });
 
+  it('opens the hub right after boot and before the run', () => {
+    expect(sceneOrder.indexOf(SceneKey.Boot)).toBeLessThan(sceneOrder.indexOf(SceneKey.Hub));
+    expect(sceneOrder.indexOf(SceneKey.Hub)).toBeLessThan(sceneOrder.indexOf(SceneKey.Game));
+  });
+
   it('leaves the game scene after boot', () => {
     expect(sceneOrder.indexOf(SceneKey.Boot)).toBeLessThan(sceneOrder.indexOf(SceneKey.Game));
   });

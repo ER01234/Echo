@@ -1,4 +1,13 @@
-import { saveDefaults, saveKeys, saveLimits, saveSchemaVersion, type SaveData } from '../data/save';
+import { playableCharacterOrDefault } from '../data/characters';
+import {
+  createDefaultHubState,
+  saveDefaults,
+  saveKeys,
+  saveLimits,
+  saveSchemaVersion,
+  type SaveData,
+  type SaveHubState,
+} from '../data/save';
 import { sanitizeEchoes } from './echo';
 
 /**
@@ -39,13 +48,19 @@ export interface SaveMigration {
 
 /**
  * Shipped schema upgrades. Version 1 stored currencies and meta nodes; version
- * 2 adds the Echo slots, so its step only has to create the empty list.
+ * 2 adds the Echo slots; version 3 adds the hub selection. Each step only has to
+ * create its new field, so saves from any earlier build keep working.
  */
 export const saveMigrations: readonly SaveMigration[] = [
   {
     from: 1,
     to: 2,
     migrate: (save) => ({ ...save, echoes: [] }),
+  },
+  {
+    from: 2,
+    to: 3,
+    migrate: (save) => ({ ...save, hub: createDefaultHubState() }),
   },
 ];
 
@@ -59,6 +74,7 @@ export function createDefaultSave(): SaveData {
       purchasedNodes: [],
     },
     echoes: [],
+    hub: createDefaultHubState(),
   };
 }
 
@@ -135,6 +151,33 @@ function readNodeIds(value: unknown): string[] {
   return ids;
 }
 
+function readTimestamp(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    return null;
+  }
+
+  return value;
+}
+
+/**
+ * Sanitize the hub selection.
+ *
+ * Unknown or still-locked characters fall back to the starting character, so a
+ * save edited by hand cannot put an unfinished character into a run. The Echo
+ * timestamp is only an identifier: whether it still points at a stored Echo is
+ * decided by `meta/hub.ts` when the run starts.
+ */
+export function sanitizeHubState(raw: unknown): SaveHubState {
+  const source = isPlainObject(raw) ? raw : {};
+  const noEcho = ownValue(source, 'noEcho') === true;
+
+  return {
+    characterId: playableCharacterOrDefault(ownValue(source, 'characterId')),
+    selectedEchoAt: noEcho ? null : readTimestamp(ownValue(source, 'selectedEchoAt')),
+    noEcho,
+  };
+}
+
 /**
  * Build a valid save document from anything.
  *
@@ -155,6 +198,7 @@ export function sanitizeSave(raw: unknown): SaveData {
       purchasedNodes: readNodeIds(ownValue(meta, 'purchasedNodes')),
     },
     echoes: sanitizeEchoes(ownValue(source, 'echoes')),
+    hub: sanitizeHubState(ownValue(source, 'hub')),
   };
 }
 

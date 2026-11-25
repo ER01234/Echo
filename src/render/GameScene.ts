@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { echoCombatConfig } from '../data/echo';
+import type { EchoSnapshot } from '../data/echo';
 import { enemyDefinitions, enemyRing } from '../data/enemies';
 import { gameUi } from '../data/game-ui';
 import { shardDrop } from '../data/loot';
@@ -13,7 +14,7 @@ import { uiFont } from '../data/typography';
 import { startingWeaponId, weaponDefinitions } from '../data/weapons';
 import type { OrbitWeaponDefinition, WeaponDefinition, WeaponId } from '../data/weapons';
 import type { PortalDefinition } from '../data/portals';
-import { selectEcho } from '../meta/echo';
+import { resolveHubSelection } from '../meta/hub';
 import { loadSave } from '../meta/save';
 import { createLocalStorageSaveStorage } from '../meta/storage';
 import type { Entity } from '../sim/entity';
@@ -99,6 +100,11 @@ interface GameSceneData {
   readonly roomIndex?: number;
   /** Set by the elite portal; adds one extra elite to a wave room. */
   readonly eliteRoom?: boolean;
+  /**
+   * Echo handed over by the hub. `null` means "no Echo"; `undefined` (a run
+   * started without the hub) falls back to the saved hub selection.
+   */
+  readonly echo?: EchoSnapshot | null;
 }
 
 /**
@@ -113,6 +119,7 @@ interface GameSceneData {
 export class GameScene extends Phaser.Scene {
   private world!: World;
   private player!: PlayerState;
+  private runEcho: EchoSnapshot | null = null;
   private playerRing!: Phaser.GameObjects.Arc;
   private playerCore!: Phaser.GameObjects.Arc;
   private echoGlow: Phaser.GameObjects.Arc | null = null;
@@ -148,6 +155,7 @@ export class GameScene extends Phaser.Scene {
 
   create(data: GameSceneData = {}): void {
     this.world = new World({ seed: simConfig.defaultRunSeed });
+    this.runEcho = data.echo === undefined ? this.savedEcho() : data.echo;
 
     const stats = data.stats ?? new StatBlock(playerStats);
     const weapons = data.weaponIds ?? [startingWeaponId];
@@ -711,16 +719,27 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Bring the strongest stored Echo into this room.
+   * Read the hub choice from the save.
    *
-   * Until the hub (task 3.6) lets the player choose, `selectEcho` takes the
-   * strongest memory. The save is re-read per room, and nothing can change the
-   * store during a run, so every room gets the same ghost.
+   * Only used when the scene is started directly (a dev console start, or a
+   * fallback path): a normal run receives the Echo through the scene data, so
+   * the hub and the run cannot disagree about which ghost is present.
    */
-  private createRunEcho(): void {
+  private savedEcho(): EchoSnapshot | null {
     const storage = createLocalStorageSaveStorage();
     const { save } = loadSave(storage);
-    const snapshot = selectEcho(save.echoes);
+
+    return resolveHubSelection(save).echo;
+  }
+
+  /**
+   * Bring the Echo chosen in the hub into the run.
+   *
+   * The snapshot travels through the scene data (`echo`), so every room of the
+   * run gets the same ghost even if the save changes after the run started.
+   */
+  private createRunEcho(): void {
+    const snapshot = this.runEcho;
 
     if (snapshot === null) {
       return;
@@ -1006,6 +1025,7 @@ export class GameScene extends Phaser.Scene {
       shards: this.world.shardsCollected,
       roomIndex,
       eliteRoom,
+      echo: this.runEcho,
     });
   }
 

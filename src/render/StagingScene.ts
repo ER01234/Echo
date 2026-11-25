@@ -101,7 +101,7 @@ export class StagingScene extends Phaser.Scene {
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.restartKey)) {
-      this.scene.start(SceneKey.Game, {});
+      this.scene.start(SceneKey.Hub, {});
     }
   }
 

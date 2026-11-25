@@ -1,13 +1,20 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { saveDefaults, saveKeys, saveLimits, saveSchemaVersion } from '../../src/data/save';
+import {
+  createDefaultHubState,
+  saveDefaults,
+  saveKeys,
+  saveLimits,
+  saveSchemaVersion,
+} from '../../src/data/save';
 import type { SaveData } from '../../src/data/save';
 import {
   createDefaultSave,
   loadSave,
   migrateSave,
   runMigrations,
+  sanitizeHubState,
   sanitizeSave,
   saveMigrations,
   saveSources,
@@ -54,7 +61,7 @@ const migrationChainToThree: SaveMigration[] = [
 
 describe('save schema data', () => {
   it('pins the current schema version and two distinct slots', () => {
-    expect(saveSchemaVersion).toBe(2);
+    expect(saveSchemaVersion).toBe(3);
     expect(saveKeys.primary).not.toBe(saveKeys.backup);
     expect(saveSources).toEqual(['primary', 'backup', 'default']);
     expect(saveDefaults).toEqual({ shards: 0, memory: 0 });
@@ -75,6 +82,7 @@ describe('save schema data', () => {
       schemaVersion: saveSchemaVersion,
       meta: { shards: 0, memory: 0, purchasedNodes: [] },
       echoes: [],
+      hub: createDefaultHubState(),
     });
 
     first.meta.shards = 5;
@@ -98,6 +106,7 @@ describe('sanitizeSave', () => {
       schemaVersion: saveSchemaVersion,
       meta: { shards: 120, memory: 3, purchasedNodes: ['power1', 'vitality'] },
       echoes: [],
+      hub: createDefaultHubState(),
     });
   });
 
@@ -187,8 +196,9 @@ describe('sanitizeSave', () => {
       meta: { shards: 1, evil: 2, purchasedNodes: [] },
     });
 
-    expect(Object.keys(save).sort()).toEqual(['echoes', 'meta', 'schemaVersion']);
+    expect(Object.keys(save).sort()).toEqual(['echoes', 'hub', 'meta', 'schemaVersion']);
     expect(Object.keys(save.meta).sort()).toEqual(['memory', 'purchasedNodes', 'shards']);
+    expect(Object.keys(save.hub).sort()).toEqual(['characterId', 'noEcho', 'selectedEchoAt']);
   });
 
   it('never reads inherited fields', () => {
@@ -212,6 +222,61 @@ describe('sanitizeSave', () => {
     expect(Object.prototype).not.toHaveProperty('polluted');
     expect(Object.prototype).not.toHaveProperty('hacked');
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+});
+
+describe('sanitizeHubState', () => {
+  it('keeps a valid selection', () => {
+    const hub = sanitizeHubState({ characterId: 'chronicler', selectedEchoAt: 1234 });
+
+    expect(hub).toEqual({ characterId: 'chronicler', selectedEchoAt: 1234, noEcho: false });
+  });
+
+  it('falls back to the starting character for unknown or locked ids', () => {
+    expect(sanitizeHubState({ characterId: 'hacker' }).characterId).toBe('chronicler');
+    expect(sanitizeHubState({ characterId: 'pyromancer' }).characterId).toBe('chronicler');
+    expect(sanitizeHubState({ characterId: 42 }).characterId).toBe('chronicler');
+  });
+
+  it('drops a deliberately ignored Echo timestamp once noEcho is set', () => {
+    const hub = sanitizeHubState({ selectedEchoAt: 999, noEcho: true });
+
+    expect(hub.selectedEchoAt).toBeNull();
+    expect(hub.noEcho).toBe(true);
+  });
+
+  const brokenTimestamps: unknown[] = [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '123', null];
+  it.each(brokenTimestamps)('rejects the Echo timestamp %p', (value) => {
+    expect(sanitizeHubState({ selectedEchoAt: value }).selectedEchoAt).toBeNull();
+  });
+
+  it('treats only a real true as "no Echo"', () => {
+    expect(sanitizeHubState({ noEcho: 1 }).noEcho).toBe(false);
+    expect(sanitizeHubState({ noEcho: 'yes' }).noEcho).toBe(false);
+  });
+
+  it('ignores unknown keys and inherited fields', () => {
+    const raw = Object.assign(Object.create({ characterId: 'warden' }), {
+      characterId: 'chronicler',
+      selectedEchoAt: 5,
+      extra: 'x',
+    }) as Record<string, unknown>;
+    const hub = sanitizeHubState(raw);
+
+    expect(hub).toEqual({ characterId: 'chronicler', selectedEchoAt: 5, noEcho: false });
+  });
+
+  it('repairs a non-object hub state', () => {
+    expect(sanitizeHubState(null)).toEqual(createDefaultHubState());
+    expect(sanitizeHubState([1, 2])).toEqual(createDefaultHubState());
+    expect(sanitizeHubState('hub')).toEqual(createDefaultHubState());
+  });
+
+  it('round-trips the selection through the save slots', () => {
+    const storage = createMemoryStorage();
+
+    expect(writeSave(storage, sanitizeSave({}))).toBe(true);
+    expect(loadSave(storage).save.hub).toEqual(createDefaultHubState());
   });
 });
 
@@ -331,6 +396,7 @@ describe('loadSave', () => {
       schemaVersion: saveSchemaVersion,
       meta: { shards: 0, memory: 0, purchasedNodes: ['power1'] },
       echoes: [],
+      hub: createDefaultHubState(),
     });
   });
 
@@ -403,6 +469,7 @@ describe('writeSave', () => {
       schemaVersion: saveSchemaVersion,
       meta: { shards: 0, memory: 0, purchasedNodes: ['keep'] },
       echoes: [],
+      hub: createDefaultHubState(),
     });
   });
 
@@ -438,13 +505,16 @@ describe('writeSave', () => {
 });
 
 describe('migrations', () => {
-  it('ships the v1 to v2 step that adds the Echo slots', () => {
-    expect(saveMigrations).toHaveLength(1);
+  it('ships the v1 to v2 Echo step and the v2 to v3 hub step', () => {
+    expect(saveMigrations).toHaveLength(2);
     expect(saveMigrations[0].from).toBe(1);
     expect(saveMigrations[0].to).toBe(2);
+    expect(saveMigrations[1].from).toBe(2);
+    expect(saveMigrations[1].to).toBe(3);
+    expect(saveMigrations[1].to).toBe(saveSchemaVersion);
   });
 
-  it('migrates a v1 save by adding empty Echo slots', () => {
+  it('migrates a v1 save by adding empty Echo slots and a default hub', () => {
     const storage = createMemoryStorage({
       [saveKeys.primary]: JSON.stringify({
         schemaVersion: 1,
@@ -459,7 +529,20 @@ describe('migrations', () => {
       schemaVersion: saveSchemaVersion,
       meta: { shards: 24, memory: 1, purchasedNodes: ['power1'] },
       echoes: [],
+      hub: createDefaultHubState(),
     });
+  });
+
+  it('adds the hub state when migrating a v2 save', () => {
+    const result = migrateSave({
+      schemaVersion: 2,
+      meta: { shards: 7, memory: 0, purchasedNodes: [] },
+      echoes: [],
+    });
+
+    expect(result?.schemaVersion).toBe(saveSchemaVersion);
+    expect(result?.meta.shards).toBe(7);
+    expect(result?.hub).toEqual(createDefaultHubState());
   });
 
   it('leaves a current-version document untouched', () => {
@@ -561,6 +644,7 @@ describe('migrations', () => {
       schemaVersion: saveSchemaVersion,
       meta: { shards: 12, memory: 0, purchasedNodes: [] },
       echoes: [],
+      hub: createDefaultHubState(),
     });
   });
 
@@ -640,6 +724,7 @@ describe('meta layer boundaries', () => {
     expect(metaSources).toEqual([
       'echo-preview.ts',
       'echo.ts',
+      'hub.ts',
       'reward.ts',
       'save.ts',
       'storage.ts',

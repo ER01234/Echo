@@ -1,3 +1,5 @@
+import { defaultCharacterId } from './characters';
+import type { CharacterId } from './characters';
 import type { EchoSnapshot } from './echo';
 
 /**
@@ -5,10 +7,11 @@ import type { EchoSnapshot } from './echo';
  * "Меры"; docs/02-game-design.md, sections 6 and 8).
  *
  * Schema v1 stored the two currencies and the bought meta-tree nodes. Schema v2
- * adds the three Echo slots; the v1 -> v2 migration fills them with an empty
- * list, so saves from task 3.1 keep working.
+ * added the three Echo slots. Schema v3 adds the hub selection (character and
+ * the Echo picked for the next run), so the hub works after a reload; the
+ * v1 -> v2 and v2 -> v3 migrations fill the new fields with their defaults.
  */
-export const saveSchemaVersion = 2;
+export const saveSchemaVersion = 3;
 
 /**
  * Storage keys. The schema version lives inside the document, not in the key,
@@ -49,9 +52,30 @@ export interface SaveMetaProgress {
   purchasedNodes: string[];
 }
 
+/**
+ * What the hub remembers between sessions (task 3.6).
+ *
+ * `selectedEchoAt` is the `createdAt` of the chosen snapshot, not an index: the
+ * store reorders when an Echo is evicted, while a timestamp keeps pointing at
+ * the same memory. `noEcho` records a deliberate "run without an Echo"; without
+ * it a fresh save (nullable timestamp, `noEcho: false`) means "not picked yet",
+ * so the hub pre-selects the strongest stored Echo.
+ */
+export interface SaveHubState {
+  characterId: CharacterId;
+  selectedEchoAt: number | null;
+  noEcho: boolean;
+}
+
 export interface SaveData {
   schemaVersion: number;
   meta: SaveMetaProgress;
-  /** Echoes born by finished runs, newest first (docs/02 section 6). */
+  /** Echoes born by finished runs, oldest first (docs/02 section 6). */
   echoes: EchoSnapshot[];
+  hub: SaveHubState;
+}
+
+/** A fresh hub selection: the starting character and no Echo picked yet. */
+export function createDefaultHubState(): SaveHubState {
+  return { characterId: defaultCharacterId, selectedEchoAt: null, noEcho: false };
 }

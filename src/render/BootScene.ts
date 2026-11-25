@@ -22,8 +22,8 @@ const PROMPT_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
  * First scene: shows the title and waits for a user gesture.
  *
  * Browsers only allow Web Audio to start after a gesture, so the audio context
- * is resumed here before the first gameplay scene. If unlocking fails the game
- * still starts, just without sound.
+ * is resumed here before the hub. If unlocking fails the game still starts, just
+ * without sound.
  */
 export class BootScene extends Phaser.Scene {
   private starting = false;
@@ -82,6 +82,6 @@ export class BootScene extends Phaser.Scene {
         console.warn('[boot] audio unlock failed; continuing without sound', error);
       });
 
-    this.scene.start(SceneKey.Game);
+    this.scene.start(SceneKey.Hub);
   }
 }

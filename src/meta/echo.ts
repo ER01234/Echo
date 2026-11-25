@@ -1,4 +1,6 @@
-import { defaultCharacterId, echoConfig } from '../data/echo';
+import { defaultCharacterId, isCharacterId } from '../data/characters';
+import type { CharacterId } from '../data/characters';
+import { echoConfig } from '../data/echo';
 import type { EchoSnapshot } from '../data/echo';
 import { playerLimits } from '../data/player';
 import { depthNumerals } from '../data/run-end';
@@ -27,7 +29,7 @@ export interface EchoSnapshotInput {
   readonly depthIndex: number;
   readonly createdAt: number;
   /** Character id; defaults to the only shipped character. */
-  readonly character?: string;
+  readonly character?: CharacterId;
 }
 
 export interface EchoStoreResult {
@@ -166,20 +168,18 @@ function sanitizeName(value: unknown, fallback: string): string {
   return name.slice(0, echoConfig.maxNameLength);
 }
 
-const CHARACTER_ID = /^[a-z][a-z0-9_-]*$/i;
+function sanitizeCharacter(value: unknown): CharacterId {
+  if (isCharacterId(value)) {
+    return value;
+  }
 
-function sanitizeCharacter(value: unknown): string {
   if (typeof value !== 'string') {
     return defaultCharacterId;
   }
 
   const id = value.trim();
 
-  if (id.length === 0 || id.length > echoConfig.maxCharacterLength || !CHARACTER_ID.test(id)) {
-    return defaultCharacterId;
-  }
-
-  return id;
+  return isCharacterId(id) ? id : defaultCharacterId;
 }
 
 function echoName(weapons: readonly WeaponId[], tags: TagCounts, depthReached: number): string {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { defaultCharacterId, echoCombatConfig } from '../../src/data/echo';
+import { defaultCharacterId } from '../../src/data/characters';
+import { echoCombatConfig } from '../../src/data/echo';
 import type { EchoSnapshot } from '../../src/data/echo';
 import { playerStats } from '../../src/data/player';
 import { combatTags } from '../../src/data/tags';

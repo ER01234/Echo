@@ -3,6 +3,7 @@ import { gameConfig } from './data/game-config';
 import { SceneKey, sceneOrder } from './data/scenes';
 import { BootScene } from './render/BootScene';
 import { GameScene } from './render/GameScene';
+import { HubScene } from './render/HubScene';
 import { RunEndScene } from './render/RunEndScene';
 import { StagingScene } from './render/StagingScene';
 import { loadUiFont } from './render/load-font';
@@ -10,6 +11,7 @@ import { loadUiFont } from './render/load-font';
 /** Every scene key from `sceneOrder` must be mapped to its scene class here. */
 const sceneClasses = {
   [SceneKey.Boot]: BootScene,
+  [SceneKey.Hub]: HubScene,
   [SceneKey.Game]: GameScene,
   [SceneKey.RunEnd]: RunEndScene,
   [SceneKey.Staging]: StagingScene,

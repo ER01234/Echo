@@ -35,7 +35,7 @@ export const stagingConfig = {
   restUsed: 'ОТДЫХ: ИСПОЛЬЗОВАН',
   restFull: 'HP ПОЛНОЕ',
   restNoShards: 'НЕ ХВАТАЕТ ОСКОЛКОВ',
-  newRunHint: 'R — НОВЫЙ ЗАБЕГ',
+  newRunHint: 'R — В ХАБ',
   noWeapons: '—',
 } as const;
 

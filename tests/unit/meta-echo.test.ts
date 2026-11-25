@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { defaultCharacterId, echoConfig } from '../../src/data/echo';
+import { defaultCharacterId } from '../../src/data/characters';
+import { echoConfig } from '../../src/data/echo';
 import type { EchoSnapshot } from '../../src/data/echo';
 import { playerLimits } from '../../src/data/player';
 import { echoNames } from '../../src/data/run-end';

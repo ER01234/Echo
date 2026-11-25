@@ -1,3 +1,4 @@
+import type { CharacterId } from './characters';
 import type { ContentTag } from './tags';
 import type { WeaponId } from './weapons';
 
@@ -8,8 +9,6 @@ import type { WeaponId } from './weapons';
  * tag counts and depth. The snapshot is stored in the save and later picked in
  * the hub (task 3.6), so it is versioned data, not a render object.
  */
-export const defaultCharacterId = 'chronicler';
-
 export const echoConfig = {
   /** docs/02 section 6: up to three Echoes are kept. */
   maxSlots: 3,
@@ -19,8 +18,6 @@ export const echoConfig = {
   maxUpgrades: 32,
   /** Tags are counters; a hostile save must not store huge numbers. */
   maxTagCount: 999,
-  /** Longest character id accepted from a save. */
-  maxCharacterLength: 32,
 } as const;
 
 export type EchoConfig = typeof echoConfig;
@@ -52,8 +49,8 @@ export type EchoCombatConfig = typeof echoCombatConfig;
 
 /** One Echo exactly as docs/02 section 6 describes it. */
 export interface EchoSnapshot {
-  /** Character id; `chronicler` until task 4.4 ships the character select. */
-  readonly character: string;
+  /** Character the run used; only the Chronicker ships until task 4.4. */
+  readonly character: CharacterId;
   readonly weapons: readonly WeaponId[];
   /** Picked passive upgrade ids, without duplicates. */
   readonly upgrades: readonly string[];

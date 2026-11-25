@@ -1,0 +1,531 @@
+import Phaser from 'phaser';
+import { characterDefinitions, characterRoster, defaultCharacterId } from '../data/characters';
+import type { CharacterDefinition, CharacterId } from '../data/characters';
+import type { EchoSnapshot } from '../data/echo';
+import { hubConfig } from '../data/hub';
+import { palette } from '../data/palette';
+import { depthNumerals } from '../data/run-end';
+import { SceneKey } from '../data/scenes';
+import type { SaveData } from '../data/save';
+import { tagLabels, tagPaletteKeys } from '../data/tags';
+import { uiFont } from '../data/typography';
+import { weaponDefinitions } from '../data/weapons';
+import { rememberHubSelection, resolveHubSelection } from '../meta/hub';
+import { loadSave, writeSave } from '../meta/save';
+import type { SaveStorage } from '../meta/save';
+import { createLocalStorageSaveStorage } from '../meta/storage';
+import { echoPower } from '../sim/echo';
+import { dominantTag } from '../sim/tags';
+
+interface CharacterCell {
+  readonly definition: CharacterDefinition;
+  readonly frame: Phaser.GameObjects.Rectangle;
+  readonly name: Phaser.GameObjects.Text;
+  readonly badge: Phaser.GameObjects.Text;
+  readonly accent: number;
+}
+
+interface EchoCell {
+  /** Index into the Echo slots; the last cell is the "no Echo" choice. */
+  readonly index: number;
+  readonly frame: Phaser.GameObjects.Rectangle;
+  readonly accent: number;
+  readonly selectable: boolean;
+}
+
+function toColor(css: string): number {
+  return Phaser.Display.Color.HexStringToColor(css).color;
+}
+
+/**
+ * Hub scene (task 3.6): pick a character and one Echo, then start a run.
+ *
+ * docs/02 section 6: "the player chooses one Echo in the hub before the run (or
+ * no Echo)"; docs/02 section 12: the hub is where a run ends. The scene only
+ * reads and renders the save: the selection rules live in `meta/hub.ts`, so the
+ * run and the hub always agree on which ghost joins.
+ *
+ * The roster shows all four characters; only the Chronicker is unlocked until
+ * task 4.4, so the locked cards are visible but inert (the requested behaviour).
+ */
+export class HubScene extends Phaser.Scene {
+  private storage!: SaveStorage;
+  private save!: SaveData;
+  private echoes: EchoSnapshot[] = [];
+  private characterId: CharacterId = defaultCharacterId;
+  /** Index into `echoes`, or null for the "no Echo" cell. */
+  private echoIndex: number | null = null;
+  private characterCells: CharacterCell[] = [];
+  private echoCells: EchoCell[] = [];
+  private statusText!: Phaser.GameObjects.Text;
+  private echoKeys: Phaser.Input.Keyboard.Key[] = [];
+  private launchKeys: Phaser.Input.Keyboard.Key[] = [];
+  private launching = false;
+
+  constructor() {
+    super({ key: SceneKey.Hub });
+  }
+
+  create(): void {
+    this.storage = createLocalStorageSaveStorage();
+
+    const { save } = loadSave(this.storage);
+
+    this.save = save;
+    this.echoes = [...save.echoes];
+    this.characterCells = [];
+    this.echoCells = [];
+    this.launching = false;
+
+    const selection = resolveHubSelection(save);
+
+    this.characterId = selection.characterId;
+    this.echoIndex = this.indexOfEcho(selection.echo);
+
+    this.cameras.main.setBackgroundColor(palette.bg);
+    this.createHeader();
+    this.createCharacterCards();
+    this.createEchoCards();
+    this.createActions();
+    this.bindKeys();
+    this.renderSelection();
+  }
+
+  override update(): void {
+    this.echoKeys.forEach((key, index) => {
+      if (Phaser.Input.Keyboard.JustDown(key)) {
+        this.selectEchoCell(index);
+      }
+    });
+
+    if (this.launchKeys.some((key) => Phaser.Input.Keyboard.JustDown(key))) {
+      this.launch();
+    }
+  }
+
+  private indexOfEcho(echo: EchoSnapshot | null): number | null {
+    if (echo === null) {
+      return null;
+    }
+
+    const index = this.echoes.findIndex((stored) => stored.createdAt === echo.createdAt);
+
+    return index >= 0 ? index : null;
+  }
+
+  private text(
+    x: number,
+    y: number,
+    value: string,
+    size: number,
+    color: string,
+  ): Phaser.GameObjects.Text {
+    return this.add.text(x, y, value, { fontFamily: uiFont.stack, fontSize: `${size}px`, color });
+  }
+
+  private createHeader(): void {
+    const { layout, sizes } = hubConfig;
+
+    this.text(layout.titleX, layout.titleY, hubConfig.title, sizes.title, palette.echo);
+    this.text(
+      layout.subtitleX,
+      layout.subtitleY,
+      hubConfig.subtitle,
+      sizes.subtitle,
+      palette.muted,
+    );
+
+    this.text(
+      layout.currencyX,
+      layout.shardY,
+      `${hubConfig.shardsLabel} ${this.save.meta.shards}`,
+      sizes.currency,
+      palette.shard,
+    ).setOrigin(1, 0);
+
+    // "Memory" is not awarded yet (task 4.6), so it honestly reads zero.
+    this.text(
+      layout.currencyX,
+      layout.memoryY,
+      `${hubConfig.memoryLabel} ${this.save.meta.memory}`,
+      sizes.currencySmall,
+      palette.resonance,
+    ).setOrigin(1, 0);
+
+    const divider = this.add.graphics();
+
+    divider.lineStyle(1, toColor(palette.line), 0.8);
+    divider.lineBetween(layout.dividerLeft, layout.dividerY, layout.dividerRight, layout.dividerY);
+
+    this.text(
+      layout.titleX,
+      layout.characterLabelY,
+      hubConfig.characterLabel,
+      sizes.section,
+      palette.muted,
+    )
+      .setLetterSpacing(4)
+      .setOrigin(0, 1);
+
+    this.text(layout.titleX, layout.echoLabelY, hubConfig.echoLabel, sizes.section, palette.muted)
+      .setLetterSpacing(4)
+      .setOrigin(0, 1);
+  }
+
+  private createFrame(
+    x: number,
+    top: number,
+    width: number,
+    height: number,
+  ): Phaser.GameObjects.Rectangle {
+    return this.add
+      .rectangle(x, top, width, height, toColor(palette.panel), 0.98)
+      .setOrigin(0.5, 0)
+      .setStrokeStyle(1, toColor(palette.line), 0.9);
+  }
+
+  private createCharacterCards(): void {
+    const { layout, sizes } = hubConfig;
+    const startX = layout.cardLeft + layout.characterWidth / 2;
+    const step = layout.characterWidth + layout.cardGap;
+
+    characterRoster.forEach((definition, index) => {
+      const x = startX + index * step;
+      const frame = this.createFrame(
+        x,
+        layout.characterTop,
+        layout.characterWidth,
+        layout.characterHeight,
+      );
+      const accent = toColor(palette[definition.color]);
+      const name = this.text(
+        x,
+        layout.characterTop + layout.cardTitleOffset,
+        definition.name,
+        sizes.cardTitle,
+        definition.playable ? palette[definition.color] : palette.muted,
+      ).setOrigin(0.5, 0);
+
+      this.text(
+        x,
+        layout.characterTop + layout.cardLineOffset,
+        `${hubConfig.abilityLabel}: ${definition.abilityName}`,
+        sizes.cardLine,
+        palette.muted,
+      ).setOrigin(0.5, 0);
+
+      this.text(
+        x,
+        layout.characterTop + layout.cardBodyOffset,
+        definition.description,
+        sizes.body,
+        definition.playable ? palette.text : palette.muted,
+      )
+        .setOrigin(0.5, 0)
+        .setAlign('center')
+        .setWordWrapWidth(layout.characterWidth - layout.padding * 2, true)
+        .setLineSpacing(4);
+
+      const badge = this.text(
+        x + layout.characterWidth / 2 - layout.padding,
+        layout.characterTop + layout.cardBadgeOffset,
+        '',
+        sizes.cardLine,
+        palette.muted,
+      ).setOrigin(1, 0);
+
+      if (definition.playable) {
+        frame.setInteractive({ useHandCursor: true });
+        frame.on('pointerover', () => frame.setStrokeStyle(2, accent));
+        frame.on('pointerout', () => this.renderSelection());
+        frame.on('pointerdown', () => this.selectCharacter(definition.id));
+      }
+
+      this.characterCells.push({ definition, frame, name, badge, accent });
+    });
+  }
+
+  private createEchoCards(): void {
+    const { layout, sizes } = hubConfig;
+    const startX = layout.cardLeft + layout.characterWidth / 2;
+    const step = layout.characterWidth + layout.cardGap;
+    const noneIndex = hubConfig.choiceCells - 1;
+    const wrapWidth = layout.characterWidth - layout.padding * 2;
+
+    for (let index = 0; index < hubConfig.choiceCells; index += 1) {
+      const x = startX + index * step;
+      const top = layout.echoTop;
+      const isNone = index === noneIndex;
+      const echo = isNone ? undefined : this.echoes[index];
+      const selectable = isNone || echo !== undefined;
+      const frame = this.createFrame(x, top, layout.characterWidth, layout.echoHeight);
+      const accent = echo ? this.echoAccent(echo) : toColor(palette.echo);
+
+      this.text(
+        x - layout.characterWidth / 2 + layout.padding,
+        top + layout.cardKeyOffset,
+        `[${index + 1}]`,
+        sizes.key,
+        selectable ? palette.echo : palette.muted,
+      );
+
+      if (echo !== undefined) {
+        const tag = dominantTag(echo.tags);
+        const power = echoPower(echo.depthReached).toFixed(1);
+        const numeral =
+          depthNumerals[Math.min(depthNumerals.length - 1, Math.max(0, echo.depthReached))];
+
+        this.text(
+          x,
+          top + layout.cardTitleOffset,
+          echo.name,
+          sizes.cardTitle,
+          palette.echo,
+        ).setOrigin(0.5, 0);
+
+        this.text(
+          x,
+          top + layout.cardLineOffset,
+          `${hubConfig.depthLabel} ${numeral}${hubConfig.separator}${hubConfig.powerLabel} ${power}`,
+          sizes.cardLine,
+          palette.muted,
+        ).setOrigin(0.5, 0);
+
+        this.text(x, top + layout.cardBodyOffset, this.weaponLabel(echo), sizes.body, palette.text)
+          .setOrigin(0.5, 0)
+          .setAlign('center')
+          .setWordWrapWidth(wrapWidth, true)
+          .setLineSpacing(4);
+
+        this.text(
+          x,
+          top + layout.echoHeight - layout.padding,
+          tag ? tagLabels[tag] : hubConfig.noTag,
+          sizes.cardLine,
+          tag ? palette[tagPaletteKeys[tag]] : palette.muted,
+        ).setOrigin(0.5, 1);
+      } else if (isNone) {
+        this.text(
+          x,
+          top + layout.cardTitleOffset,
+          hubConfig.noneTitle,
+          sizes.cardTitle,
+          palette.echo,
+        ).setOrigin(0.5, 0);
+
+        this.text(x, top + layout.cardBodyOffset, hubConfig.noneBody, sizes.body, palette.muted)
+          .setOrigin(0.5, 0)
+          .setAlign('center')
+          .setWordWrapWidth(wrapWidth, true)
+          .setLineSpacing(4);
+      } else {
+        this.text(
+          x,
+          top + layout.cardTitleOffset,
+          hubConfig.emptySlotTitle,
+          sizes.cardTitle,
+          palette.muted,
+        ).setOrigin(0.5, 0);
+
+        this.text(
+          x,
+          top + layout.cardBodyOffset,
+          hubConfig.emptySlotBody,
+          sizes.body,
+          palette.muted,
+        )
+          .setOrigin(0.5, 0)
+          .setAlign('center')
+          .setWordWrapWidth(wrapWidth, true)
+          .setLineSpacing(4);
+      }
+
+      if (selectable) {
+        frame.setInteractive({ useHandCursor: true });
+        frame.on('pointerover', () => frame.setStrokeStyle(2, accent));
+        frame.on('pointerout', () => this.renderSelection());
+        frame.on('pointerdown', () => this.selectEchoCell(index));
+      }
+
+      this.echoCells.push({ index, frame, accent, selectable });
+    }
+  }
+
+  private createActions(): void {
+    const { layout, sizes } = hubConfig;
+    const centerX = this.scale.width / 2;
+    const button = this.add
+      .rectangle(
+        centerX,
+        layout.buttonY,
+        layout.buttonWidth,
+        layout.buttonHeight,
+        toColor(palette.echo),
+        0.12,
+      )
+      .setStrokeStyle(2, toColor(palette.echo))
+      .setInteractive({ useHandCursor: true });
+
+    button.on('pointerover', () => button.setFillStyle(toColor(palette.echo), 0.22));
+    button.on('pointerout', () => button.setFillStyle(toColor(palette.echo), 0.12));
+    button.on('pointerdown', () => this.launch());
+
+    this.text(
+      centerX,
+      layout.buttonY,
+      `${hubConfig.startLabel}${hubConfig.separator}[${hubConfig.startKey}]`,
+      sizes.button,
+      palette.echo,
+    ).setOrigin(0.5);
+
+    this.text(centerX, layout.hintY, hubConfig.hint, sizes.hint, palette.muted).setOrigin(0.5);
+
+    if (this.echoes.length === 0) {
+      this.text(
+        centerX,
+        layout.echoHintY,
+        hubConfig.noEchoHint,
+        sizes.hint,
+        palette.muted,
+      ).setOrigin(0.5);
+    }
+
+    this.statusText = this.text(centerX, layout.statusY, '', sizes.status, palette.text).setOrigin(
+      0.5,
+    );
+  }
+
+  private bindKeys(): void {
+    const keyboard = this.input.keyboard;
+
+    if (keyboard === null) {
+      throw new Error('HubScene needs the keyboard input plugin');
+    }
+
+    const numberKeys = [
+      Phaser.Input.Keyboard.KeyCodes.ONE,
+      Phaser.Input.Keyboard.KeyCodes.TWO,
+      Phaser.Input.Keyboard.KeyCodes.THREE,
+      Phaser.Input.Keyboard.KeyCodes.FOUR,
+    ];
+
+    this.echoKeys = numberKeys.slice(0, hubConfig.choiceCells).map((code) => keyboard.addKey(code));
+    this.launchKeys = [
+      keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
+      keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER),
+    ];
+  }
+
+  private selectCharacter(id: CharacterId): void {
+    if (!characterDefinitions[id].playable) {
+      return;
+    }
+
+    this.characterId = id;
+    this.renderSelection();
+  }
+
+  private selectEchoCell(index: number): void {
+    if (index === hubConfig.choiceCells - 1) {
+      this.echoIndex = null;
+      this.renderSelection();
+      return;
+    }
+
+    if (index < 0 || index >= this.echoes.length) {
+      return;
+    }
+
+    this.echoIndex = index;
+    this.renderSelection();
+  }
+
+  private renderSelection(): void {
+    for (const cell of this.characterCells) {
+      const selected = cell.definition.id === this.characterId;
+      const accent = cell.definition.playable ? cell.accent : toColor(palette.line);
+
+      cell.frame.setStrokeStyle(selected ? 3 : 1, selected ? toColor(palette.echo) : accent, 1);
+      cell.name.setColor(
+        selected
+          ? palette.echo
+          : cell.definition.playable
+            ? palette[cell.definition.color]
+            : palette.muted,
+      );
+      cell.badge.setText(
+        selected ? hubConfig.selectedLabel : cell.definition.playable ? '' : hubConfig.lockedLabel,
+      );
+      cell.badge.setColor(selected ? palette.echo : palette.muted);
+    }
+
+    const noneIndex = hubConfig.choiceCells - 1;
+
+    for (const cell of this.echoCells) {
+      if (!cell.selectable) {
+        cell.frame.setStrokeStyle(1, toColor(palette.line), 0.6);
+        continue;
+      }
+
+      const selected =
+        this.echoIndex === null ? cell.index === noneIndex : cell.index === this.echoIndex;
+
+      cell.frame.setStrokeStyle(
+        selected ? 3 : 1,
+        selected ? toColor(palette.echo) : cell.accent,
+        selected ? 1 : 0.75,
+      );
+    }
+
+    const character = characterDefinitions[this.characterId];
+    const echoName =
+      this.echoIndex === null
+        ? hubConfig.noneTitle
+        : (this.echoes[this.echoIndex]?.name ?? hubConfig.noneTitle);
+
+    this.statusText.setText(
+      `${hubConfig.runCharacterLabel}: ${character.name}${hubConfig.separator}${echoName}`,
+    );
+  }
+
+  private echoAccent(echo: EchoSnapshot): number {
+    const tag = dominantTag(echo.tags);
+
+    return toColor(tag ? palette[tagPaletteKeys[tag]] : palette.echo);
+  }
+
+  private weaponLabel(echo: EchoSnapshot): string {
+    if (echo.weapons.length === 0) {
+      return hubConfig.noWeapons;
+    }
+
+    return echo.weapons.map((id) => weaponDefinitions[id].name).join(hubConfig.separator);
+  }
+
+  /**
+   * Save the pick and start the run.
+   *
+   * The Echo snapshot travels through the scene data as well, so the run uses
+   * the click even when storage is unavailable and the write failed; the save
+   * only makes the same pick survive a reload.
+   */
+  private launch(): void {
+    if (this.launching) {
+      return;
+    }
+
+    this.launching = true;
+
+    const echo = this.echoIndex === null ? null : (this.echoes[this.echoIndex] ?? null);
+    const updated = rememberHubSelection(this.save, {
+      characterId: this.characterId,
+      echoCreatedAt: echo?.createdAt ?? null,
+    });
+
+    if (!writeSave(this.storage, updated)) {
+      console.warn('[hub] storage is unavailable; the pick applies to this run only');
+    }
+
+    this.scene.start(SceneKey.Game, { echo });
+  }
+}
