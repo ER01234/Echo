@@ -1,0 +1,295 @@
+import { saveDefaults, saveKeys, saveLimits, saveSchemaVersion, type SaveData } from '../data/save';
+
+/**
+ * Save layer for meta progression: schema v1, migrations, garbage protection
+ * and the backup slot.
+ *
+ * This module is pure on purpose. It knows nothing about `window`, the clock or
+ * the browser storage API; it talks to a `SaveStorage` handed in by the caller.
+ * `storage.ts` provides the browser adapter, tests provide an in-memory map.
+ */
+
+/** Minimal storage surface. `read` may return null, `write` may throw. */
+export interface SaveStorage {
+  read(key: string): string | null;
+  write(key: string, value: string): void;
+}
+
+/** Where a loaded save came from; useful for diagnostics and UI hints. */
+export const saveSources = ['primary', 'backup', 'default'] as const;
+
+export type SaveSource = (typeof saveSources)[number];
+
+export interface SaveLoadResult {
+  readonly save: SaveData;
+  readonly source: SaveSource;
+}
+
+/**
+ * One schema upgrade step. `migrate` receives the raw parsed document and must
+ * return the next version, still as a plain object. The runner stamps
+ * `schemaVersion` itself, so a step only has to transform the payload.
+ */
+export interface SaveMigration {
+  readonly from: number;
+  readonly to: number;
+  migrate(save: Readonly<Record<string, unknown>>): Record<string, unknown>;
+}
+
+/**
+ * Shipped schema upgrades. Version 1 is the first schema, so there is nothing
+ * to upgrade yet; task 3.3 appends the v1 -> v2 step for Echo snapshots.
+ */
+export const saveMigrations: readonly SaveMigration[] = [];
+
+/** A new account: current version, zero currencies, empty tree. */
+export function createDefaultSave(): SaveData {
+  return {
+    schemaVersion: saveSchemaVersion,
+    meta: {
+      shards: saveDefaults.shards,
+      memory: saveDefaults.memory,
+      purchasedNodes: [],
+    },
+  };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Read an own property only: inherited junk must not become save data. */
+function ownValue(source: Readonly<Record<string, unknown>>, key: string): unknown {
+  return Object.hasOwn(source, key) ? source[key] : undefined;
+}
+
+function ownObject(
+  source: Readonly<Record<string, unknown>>,
+  key: string,
+): Readonly<Record<string, unknown>> | null {
+  const value = ownValue(source, key);
+  return isPlainObject(value) ? value : null;
+}
+
+function readCurrency(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return fallback;
+  }
+
+  const whole = Math.floor(value);
+
+  return Math.min(saveLimits.maxCurrency, Math.max(0, whole));
+}
+
+function hasControlCharacter(value: string): boolean {
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0;
+
+    if (code < 0x20 || code === 0x7f) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function readNodeIds(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const ids: string[] = [];
+  const seen = new Set<string>();
+
+  for (const item of value) {
+    if (ids.length >= saveLimits.maxNodes) {
+      break;
+    }
+
+    if (typeof item !== 'string') {
+      continue;
+    }
+
+    const id = item.trim();
+
+    if (id.length === 0 || id.length > saveLimits.maxNodeIdLength) {
+      continue;
+    }
+
+    if (hasControlCharacter(id) || seen.has(id)) {
+      continue;
+    }
+
+    seen.add(id);
+    ids.push(id);
+  }
+
+  return ids;
+}
+
+/**
+ * Build a valid save document from anything.
+ *
+ * The result is assembled from scratch, never spread from the input, so
+ * unknown keys, inherited properties and `__proto__` payloads cannot leak into
+ * the game state. Broken fields fall back to their default one by one: a save
+ * with a bad currency still keeps the bought nodes.
+ */
+export function sanitizeSave(raw: unknown): SaveData {
+  const source = isPlainObject(raw) ? raw : {};
+  const meta = ownObject(source, 'meta') ?? {};
+
+  return {
+    schemaVersion: saveSchemaVersion,
+    meta: {
+      shards: readCurrency(ownValue(meta, 'shards'), saveDefaults.shards),
+      memory: readCurrency(ownValue(meta, 'memory'), saveDefaults.memory),
+      purchasedNodes: readNodeIds(ownValue(meta, 'purchasedNodes')),
+    },
+  };
+}
+
+/**
+ * Run the migration chain from the document's version up to `targetVersion`.
+ *
+ * Returns the upgraded raw document or null when the save cannot be trusted:
+ * not an object, no usable version, a version from the future, or a gap in the
+ * chain. The result stays raw so the caller can sanitize it afterwards.
+ */
+export function runMigrations(
+  raw: unknown,
+  migrations: readonly SaveMigration[] = saveMigrations,
+  targetVersion: number = saveSchemaVersion,
+): Record<string, unknown> | null {
+  if (!isPlainObject(raw)) {
+    return null;
+  }
+
+  const declared = ownValue(raw, 'schemaVersion');
+
+  if (typeof declared !== 'number' || !Number.isInteger(declared) || declared < 0) {
+    return null;
+  }
+
+  if (declared > targetVersion) {
+    return null;
+  }
+
+  let current: Record<string, unknown> = raw;
+  let version = declared;
+  let steps = 0;
+
+  while (version < targetVersion) {
+    const step = migrations.find((candidate) => candidate.from === version);
+
+    if (!step || step.to <= version) {
+      return null;
+    }
+
+    const migrated = step.migrate(current);
+
+    if (!isPlainObject(migrated)) {
+      return null;
+    }
+
+    version = step.to;
+    current = { ...migrated, schemaVersion: version };
+    steps += 1;
+
+    // A hostile or buggy chain must not loop forever.
+    if (steps > saveLimits.maxMigrationSteps) {
+      return null;
+    }
+  }
+
+  return current;
+}
+
+/**
+ * Turn a parsed document into the current save, applying migrations first.
+ *
+ * A save written by a newer build is rejected instead of being half-read: the
+ * caller falls back to the backup slot, so opening an old tab cannot damage a
+ * save produced by a newer one.
+ */
+export function migrateSave(
+  raw: unknown,
+  migrations: readonly SaveMigration[] = saveMigrations,
+): SaveData | null {
+  const migrated = runMigrations(raw, migrations, saveSchemaVersion);
+
+  return migrated ? sanitizeSave(migrated) : null;
+}
+
+function parseSlot(raw: unknown, migrations: readonly SaveMigration[]): SaveData | null {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > saveLimits.maxRawLength) {
+    return null;
+  }
+
+  try {
+    return migrateSave(JSON.parse(raw), migrations);
+  } catch {
+    // Invalid JSON is exactly the garbage this layer exists for.
+    return null;
+  }
+}
+
+function readSlot(storage: SaveStorage, key: string): string | null {
+  try {
+    return storage.read(key);
+  } catch {
+    // Private mode, disabled cookies and quota errors all surface as throws.
+    return null;
+  }
+}
+
+/**
+ * Load the save from the primary slot, then the backup slot, then defaults.
+ *
+ * Never throws: unreadable storage, corrupt JSON, a future schema version or a
+ * broken migration chain all end in a playable state instead of a crash.
+ */
+export function loadSave(
+  storage: SaveStorage,
+  migrations: readonly SaveMigration[] = saveMigrations,
+): SaveLoadResult {
+  const primary = parseSlot(readSlot(storage, saveKeys.primary), migrations);
+
+  if (primary) {
+    return { save: primary, source: 'primary' };
+  }
+
+  const backup = parseSlot(readSlot(storage, saveKeys.backup), migrations);
+
+  if (backup) {
+    return { save: backup, source: 'backup' };
+  }
+
+  return { save: createDefaultSave(), source: 'default' };
+}
+
+/**
+ * Persist a save to both slots and report whether the primary write succeeded.
+ *
+ * The document is sanitized again on the way out, so a bug elsewhere cannot
+ * write garbage that the load path would later have to reject. Storage errors
+ * are swallowed and reported through the return value: the backup write is
+ * best-effort, the primary write is what makes the save readable next time.
+ */
+export function writeSave(storage: SaveStorage, save: SaveData): boolean {
+  const payload = JSON.stringify(sanitizeSave(save));
+
+  try {
+    storage.write(saveKeys.backup, payload);
+  } catch {
+    // A missing backup only costs recovery, not the current save.
+  }
+
+  try {
+    storage.write(saveKeys.primary, payload);
+
+    return true;
+  } catch {
+    return false;
+  }
+}
