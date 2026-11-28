@@ -18,7 +18,7 @@ export const runEndConfig = {
   deathTitle: 'ЭХО ПОГИБЛО',
   deathSubtitle: 'НО СМЕРТЬ ОСТАВИЛА СЛЕД',
   victoryTitle: 'ЗАБЕГ ПРОЙДЕН',
-  victorySubtitle: 'ТОПИ ПАЛИ',
+  victorySubtitle: 'ШПИЛЬ ПАЛ',
   echoBornLabel: 'РОДИЛОСЬ ЭХО',
   echoSlotLabel: 'СЛОТ',
   echoOf: 'ИЗ',
@@ -49,10 +49,10 @@ export const runEndConfig = {
   depthRoomPrefix: 'КОМНАТА',
   depthOf: 'ИЗ',
   /**
-   * Rooms of a full run: two biomes of three waves plus a boss each. Kept in
+   * Rooms of a full run: three biomes of three waves plus a boss each. Kept in
    * sync with `runStructure.totalRooms` by a test.
    */
-  depthRoomsTotal: 8,
+  depthRoomsTotal: 12,
   /**
    * Meta shards for every cleared room of the run (docs/02 section 8: shards
    * are earned for kills, depth and bosses).
@@ -115,4 +115,17 @@ export const echoNames = {
 } as const satisfies Record<ContentTag | 'none', string>;
 
 /** Roman numerals for the run depth (docs/02 section 6: depth index 0..9). */
-export const depthNumerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'] as const;
+export const depthNumerals = [
+  'I',
+  'II',
+  'III',
+  'IV',
+  'V',
+  'VI',
+  'VII',
+  'VIII',
+  'IX',
+  'X',
+  'XI',
+  'XII',
+] as const;

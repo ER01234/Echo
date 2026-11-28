@@ -119,6 +119,67 @@ function drawBogFloor(
   }
 }
 
+/** Violet spire floor: a grid, thin lightning scars and arcane circles. */
+function drawSpireFloor(
+  graphics: Phaser.GameObjects.Graphics,
+  world: World,
+  grid: number,
+  accent: number,
+): void {
+  const rng = new Rng((world.seed ^ 0x5b1_2e) >>> 0);
+  const cell = simConfig.gridCellSize;
+
+  // Faint violet wash over the neutral floor.
+  graphics.fillStyle(accent, 0.05);
+  graphics.fillRect(0, 0, world.arenaWidth, world.arenaHeight);
+
+  graphics.lineStyle(1, grid, 0.28);
+
+  for (let x = 0; x <= world.arenaWidth; x += cell) {
+    graphics.lineBetween(x, 0, x, world.arenaHeight);
+  }
+
+  for (let y = 0; y <= world.arenaHeight; y += cell) {
+    graphics.lineBetween(0, y, world.arenaWidth, y);
+  }
+
+  // Lightning scars: short polylines that zigzag in a seeded direction.
+  graphics.lineStyle(2, accent, 0.2);
+
+  for (let bolt = 0; bolt < 26; bolt += 1) {
+    const points: Phaser.Geom.Point[] = [];
+    let x = rng.range(0, world.arenaWidth);
+    let y = rng.range(0, world.arenaHeight);
+    const angle = rng.range(0, Math.PI * 2);
+    const segments = rng.int(3, 6);
+
+    points.push(new Phaser.Geom.Point(x, y));
+
+    for (let segment = 0; segment < segments; segment += 1) {
+      const length = rng.range(10, 28);
+      const jitter = rng.range(-0.5, 0.5);
+
+      x += Math.cos(angle + jitter) * length;
+      y += Math.sin(angle + jitter) * length;
+      points.push(new Phaser.Geom.Point(x, y));
+    }
+
+    graphics.strokePoints(points, false);
+  }
+
+  // Arcane circles, like floor runes under the spire.
+  graphics.lineStyle(1, grid, 0.24);
+
+  for (let rune = 0; rune < 16; rune += 1) {
+    const x = rng.range(0, world.arenaWidth);
+    const y = rng.range(0, world.arenaHeight);
+    const radius = rng.range(10, 34);
+
+    graphics.strokeCircle(x, y, radius);
+    graphics.strokeCircle(x, y, radius * 0.55);
+  }
+}
+
 /**
  * Fill the arena with the biome's floor.
  *
@@ -140,6 +201,8 @@ export function drawArenaTiles(
 
   if (arena.pattern === 'bog') {
     drawBogFloor(graphics, world, grid, accent);
+  } else if (arena.pattern === 'spire') {
+    drawSpireFloor(graphics, world, grid, accent);
   } else {
     drawStoneFloor(graphics, world, grid, accent);
   }

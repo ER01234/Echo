@@ -6,6 +6,7 @@ import type { EnemyState } from './enemy';
 import { spawnEnemy } from './enemy';
 import { spawnEnemyProjectile } from './enemy-projectile';
 import { spawnHazard } from './hazard';
+import { spawnMirror } from './mirror';
 import { damagePlayer } from './player';
 import type { World } from './world';
 
@@ -47,6 +48,10 @@ function telegraphFor(phase: BossPhaseDefinition, action: BossAction): number {
 
   if (action === 'volley') {
     return phase.volley?.telegraph ?? 0;
+  }
+
+  if (action === 'mirror') {
+    return phase.mirror?.telegraph ?? 0;
   }
 
   return phase.summon?.telegraph ?? 0;
@@ -138,7 +143,7 @@ function beginAction(
   boss.enemy.entity.vx = 0;
   boss.enemy.entity.vy = 0;
 
-  if (action === 'summon') {
+  if (action === 'summon' || action === 'mirror') {
     spawnEffect(world, {
       x: boss.enemy.entity.x,
       y: boss.enemy.entity.y,
@@ -257,6 +262,38 @@ function resolveAction(world: World, boss: BossState): void {
         x: entity.x,
         y: entity.y,
         radius: entity.radius + 80,
+        color: 'resonance',
+        duration: 0.5,
+      });
+      break;
+    }
+    case 'mirror': {
+      const mirror = phase.mirror;
+
+      if (mirror === undefined) {
+        return;
+      }
+
+      const echo = world.echo;
+      const echoWeapons = echo === null ? [] : echo.snapshot.weapons;
+      const weapons =
+        echoWeapons.length > 0 ? echoWeapons : player.weapons.map((weapon) => weapon.id);
+      const angle = world.rng.range(0, TWO_PI);
+      const distance = entity.radius + 90;
+
+      spawnMirror(world, {
+        weapons,
+        name: echo === null ? 'ТЁМНОЕ ЗЕРКАЛО' : echo.snapshot.name,
+        power: mirror.power,
+        lifetime: mirror.lifetime,
+        x: entity.x + Math.cos(angle) * distance,
+        y: entity.y + Math.sin(angle) * distance,
+      });
+
+      spawnEffect(world, {
+        x: entity.x,
+        y: entity.y,
+        radius: entity.radius + 90,
         color: 'resonance',
         duration: 0.5,
       });

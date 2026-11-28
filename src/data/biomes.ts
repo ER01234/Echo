@@ -7,7 +7,7 @@ import type { PaletteColor } from './palette';
  * The art direction is "geometric neon" with no external sprites, so a biome is
  * a palette combination plus a drawing recipe rather than a tileset image.
  */
-export const arenaPatterns = ['stone', 'bog'] as const;
+export const arenaPatterns = ['stone', 'bog', 'spire'] as const;
 
 export type ArenaPattern = (typeof arenaPatterns)[number];
 
@@ -75,13 +75,27 @@ export const biomeDefinitions = {
       pattern: 'bog',
     },
   },
+  spire: {
+    id: 'spire',
+    name: 'Шпиль',
+    theme: 'Фиолетовый, молнии',
+    enemyIds: ['spireKnight', 'spireMage', 'spireDrone', 'spireClone', 'spireSpark', 'spireKeeper'],
+    eliteIds: ['spireWarden'],
+    bossId: 'antichronicler',
+    arena: {
+      floor: 'bg',
+      grid: 'resonance',
+      accent: 'resonance',
+      pattern: 'spire',
+    },
+  },
 } as const satisfies Record<string, BiomeDefinition>;
 
 export type BiomeId = keyof typeof biomeDefinitions;
 
 /**
- * The order biomes are played in a run (docs/02: three biomes; the prototype
- * ships two). The run structure derives every room's biome from this list, so
- * adding a biome is a data change plus the run length.
+ * The order biomes are played in a run (docs/02: three biomes). The run
+ * structure derives every room's biome from this list, so adding a biome is a
+ * data change plus the run length.
  */
-export const biomeOrder: readonly BiomeId[] = ['ruins', 'mires'];
+export const biomeOrder: readonly BiomeId[] = ['ruins', 'mires', 'spire'];

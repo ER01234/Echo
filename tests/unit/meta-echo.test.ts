@@ -139,8 +139,8 @@ describe('createEchoSnapshot', () => {
     expect(created.tags).toEqual(
       tags({ fire: 0, poison: 3, lightning: 0, summon: echoConfig.maxTagCount, guard: 7 }),
     );
-    expect(created.depthReached).toBe(9);
-    expect(created.name).toBe(`${echoNames.summon} X`);
+    expect(created.depthReached).toBe(11);
+    expect(created.name).toBe(`${echoNames.summon} XII`);
     expect(created.createdAt).toBe(0);
   });
 
@@ -230,7 +230,7 @@ describe('sanitizeEchoSnapshot', () => {
   });
 
   it('clamps a hostile depth and timestamp', () => {
-    expect(sanitizeEchoSnapshot({ depthReached: 99.9 })?.depthReached).toBe(9);
+    expect(sanitizeEchoSnapshot({ depthReached: 99.9 })?.depthReached).toBe(11);
     expect(sanitizeEchoSnapshot({ depthReached: -3 })?.depthReached).toBe(0);
     expect(sanitizeEchoSnapshot({ depthReached: 1, createdAt: -50 })?.createdAt).toBe(0);
     expect(sanitizeEchoSnapshot({ depthReached: 1, createdAt: 12.9 })?.createdAt).toBe(12);

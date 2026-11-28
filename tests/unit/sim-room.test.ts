@@ -134,12 +134,23 @@ describe('biome rooms', () => {
     expect(ruinsRoom.bossId).toBe('stoneGuardian');
 
     const miresWorld = makeWorld();
-    const miresRoom = createRoom(miresWorld, runStructure.totalRooms - 1);
+    const miresRoom = createRoom(
+      miresWorld,
+      runStructure.roomsPerBiome + runStructure.bossRoomIndex,
+    );
 
     expect(miresRoom.kind).toBe('boss');
     expect(miresRoom.biomeId).toBe('mires');
     expect(miresRoom.bossId).toBe('mireMother');
     expect(miresWorld.boss?.enemy.kind).toBe('mireMother');
+
+    const spireWorld = makeWorld();
+    const spireRoom = createRoom(spireWorld, runStructure.totalRooms - 1);
+
+    expect(spireRoom.kind).toBe('boss');
+    expect(spireRoom.biomeId).toBe('spire');
+    expect(spireRoom.bossId).toBe('antichronicler');
+    expect(spireWorld.boss?.enemy.kind).toBe('antichronicler');
   });
 
   it('starts the mires wave rooms after the ruins boss', () => {
@@ -148,6 +159,14 @@ describe('biome rooms', () => {
 
     expect(room.kind).toBe('wave');
     expect(room.biomeId).toBe('mires');
+  });
+
+  it('starts the spire wave rooms after the mires boss', () => {
+    const world = makeWorld();
+    const room = createRoom(world, runStructure.roomsPerBiome * 2);
+
+    expect(room.kind).toBe('wave');
+    expect(room.biomeId).toBe('spire');
   });
 
   it('rejects an unknown biome instead of falling back silently', () => {

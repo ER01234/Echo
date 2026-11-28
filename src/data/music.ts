@@ -11,7 +11,7 @@ import type { BiomeId } from './biomes';
  * Chord and arpeggio notes are semitone offsets from `rootMidi`, which keeps the
  * data readable: `0` is the root, `7` is a fifth, `12` is an octave.
  */
-export const musicTrackIds = ['ruins', 'mires', 'boss'] as const;
+export const musicTrackIds = ['ruins', 'mires', 'spire', 'boss'] as const;
 
 export type MusicTrackId = (typeof musicTrackIds)[number];
 
@@ -83,6 +83,25 @@ export const musicTracks = {
     masterGain: 0.5,
     detuneCents: 9,
   },
+  spire: {
+    id: 'spire',
+    title: 'Шпиль',
+    rootMidi: 40,
+    chords: [
+      [0, 7, 12],
+      [0, 8, 15],
+      [-1, 6, 12],
+      [-3, 4, 11],
+    ],
+    arpeggio: [12, 19, 24, 19, 15, 24, 12, 19],
+    padSeconds: 3.8,
+    arpSeconds: 0.4,
+    filterHz: 1500,
+    padGain: 0.038,
+    arpGain: 0.032,
+    masterGain: 0.5,
+    detuneCents: 10,
+  },
   boss: {
     id: 'boss',
     title: 'Босс',
@@ -106,5 +125,13 @@ export const musicTracks = {
 
 /** Track a biome plays while it is not a boss arena. */
 export function biomeMusicTrack(biomeId: BiomeId): MusicTrackId {
-  return biomeId === 'mires' ? 'mires' : 'ruins';
+  if (biomeId === 'mires') {
+    return 'mires';
+  }
+
+  if (biomeId === 'spire') {
+    return 'spire';
+  }
+
+  return 'ruins';
 }

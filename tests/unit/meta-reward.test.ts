@@ -12,7 +12,7 @@ describe('run reward tuning', () => {
   it('pays per cleared room and per defeated boss', () => {
     expect(runEndConfig.shardsPerRoom).toBe(5);
     expect(runEndConfig.bossBonus).toBe(100);
-    expect(runEndConfig.depthRoomsTotal).toBe(8);
+    expect(runEndConfig.depthRoomsTotal).toBe(12);
     expect(runEndConfig.depthRoomsTotal).toBe(runStructure.totalRooms);
   });
 });
@@ -62,12 +62,12 @@ describe('computeRunRewards', () => {
     const fullVictory = computeRunRewards({
       outcome: 'victory',
       shardsCollected: 10,
-      roomIndex: 7,
-      bossesDefeated: 2,
+      roomIndex: 11,
+      bossesDefeated: 3,
     });
 
     expect(fullVictory.depthBonus).toBe(runStructure.totalRooms * runEndConfig.shardsPerRoom);
-    expect(fullVictory.bossBonus).toBe(2 * runEndConfig.bossBonus);
+    expect(fullVictory.bossBonus).toBe(3 * runEndConfig.bossBonus);
   });
 
   it('clamps a hostile boss count instead of inflating the payout', () => {

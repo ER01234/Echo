@@ -22,9 +22,9 @@ export const runStructure = {
   /** All rooms of one biome, boss arena included. */
   roomsPerBiome: roomConfig.bossRoomIndex + 1,
   /** Biomes shipped in this prototype. */
-  biomesPerRun: 2,
+  biomesPerRun: 3,
   /** Global room count of a full run. */
-  totalRooms: (roomConfig.bossRoomIndex + 1) * 2,
+  totalRooms: (roomConfig.bossRoomIndex + 1) * 3,
 } as const;
 
 export type RunStructure = typeof runStructure;

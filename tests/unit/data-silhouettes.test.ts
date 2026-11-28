@@ -43,6 +43,13 @@ const normalIds: readonly EnemyId[] = [
   'rotter',
   'mireRoot',
   'spawnEgg',
+  'spireKnight',
+  'spireMage',
+  'spireDrone',
+  'spireClone',
+  'cloneShard',
+  'spireSpark',
+  'spireKeeper',
 ];
 
 describe('silhouette data', () => {
@@ -78,12 +85,12 @@ describe('silhouette data', () => {
       .filter((enemyId) => silhouetteFor(enemyId).orientation === 'facing')
       .sort();
 
-    expect(directional).toEqual(['archer', 'mireFrog', 'mireRoot', 'shieldbearer']);
+    expect(directional).toEqual(['archer', 'mireFrog', 'mireRoot', 'shieldbearer', 'spireKnight']);
     expect(FACING_ROTATION_OFFSET).toBeCloseTo(Math.PI / 2, 9);
   });
 
-  it('gives both bosses a decorative ring', () => {
-    for (const bossId of ['stoneGuardian', 'mireMother'] as const) {
+  it('gives every boss a decorative ring', () => {
+    for (const bossId of ['stoneGuardian', 'mireMother', 'antichronicler'] as const) {
       const ring = silhouetteFor(bossId).ring;
 
       expect(ring, bossId).toBeDefined();

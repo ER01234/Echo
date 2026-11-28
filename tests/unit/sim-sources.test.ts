@@ -31,6 +31,7 @@ describe('sim layer purity', () => {
       'grid.ts',
       'hazard.ts',
       'input.ts',
+      'mirror.ts',
       'pickup.ts',
       'player.ts',
       'portal.ts',

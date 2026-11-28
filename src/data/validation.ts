@@ -698,6 +698,13 @@ function checkBoss(
           message: 'is required when the action cycle includes summon',
         });
       }
+
+      if (seen.has('mirror') && phaseDefinition.mirror === undefined) {
+        issues.push({
+          path: `${itemPath}.mirror`,
+          message: 'is required when the action cycle includes mirror',
+        });
+      }
     }
 
     checkNumber(issues, `${itemPath}.slam.range`, phaseDefinition.slam.range, {
@@ -755,7 +762,6 @@ function checkBoss(
         min: 0,
         exclusiveMin: true,
       });
-
       if (
         !Array.isArray(phaseDefinition.summon.summons) ||
         phaseDefinition.summon.summons.length === 0
@@ -793,6 +799,20 @@ function checkBoss(
           });
         });
       }
+    }
+
+    if (phaseDefinition.mirror !== undefined) {
+      checkNumber(issues, `${itemPath}.mirror.telegraph`, phaseDefinition.mirror.telegraph, {
+        min: 0,
+        exclusiveMin: true,
+      });
+      checkNumber(issues, `${itemPath}.mirror.lifetime`, phaseDefinition.mirror.lifetime, {
+        min: 0,
+        exclusiveMin: true,
+      });
+      checkNumber(issues, `${itemPath}.mirror.power`, phaseDefinition.mirror.power, {
+        min: 0,
+      });
     }
   });
 }
@@ -836,6 +856,24 @@ function checkEnemy(
 
   if (enemy.deathHazard !== undefined) {
     checkHazard(issues, `${path}.deathHazard`, enemy.deathHazard);
+  }
+
+  if (enemy.deathSpawn !== undefined) {
+    const spawn = enemy.deathSpawn;
+
+    if (typeof spawn.kind !== 'string' || enemies[spawn.kind] === undefined) {
+      issues.push({
+        path: `${path}.deathSpawn.kind`,
+        message: `unknown enemy "${String(spawn.kind)}"`,
+      });
+    } else if (enemies[spawn.kind].role === 'boss') {
+      issues.push({
+        path: `${path}.deathSpawn.kind`,
+        message: 'a corpse must not spawn a boss',
+      });
+    }
+
+    checkNumber(issues, `${path}.deathSpawn.count`, spawn.count, { min: 1, integer: true });
   }
 
   if (enemy.role === 'boss' && enemy.boss === undefined) {

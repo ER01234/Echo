@@ -149,9 +149,64 @@ export const mireWaveRecipes: readonly (readonly WaveRecipeEntry[])[] = [
   ],
 ];
 
+/**
+ * Biome 3 "Spire" recipe.
+ *
+ * The last biome is the technical one: a shielded charger, a fast drone, a
+ * ranged mage, a blinking clone that splits, a kamikaze spark and a stationary
+ * keeper. The elite joins wave 6 like in the other biomes.
+ */
+export const spireWaveRecipes: readonly (readonly WaveRecipeEntry[])[] = [
+  [{ kind: 'spireKnight', share: 1 }],
+  [
+    { kind: 'spireKnight', share: 0.6 },
+    { kind: 'spireDrone', share: 0.4 },
+  ],
+  [
+    { kind: 'spireKnight', share: 0.45 },
+    { kind: 'spireDrone', share: 0.3 },
+    { kind: 'spireMage', share: 0.25 },
+  ],
+  [
+    { kind: 'spireKnight', share: 0.35 },
+    { kind: 'spireDrone', share: 0.25 },
+    { kind: 'spireMage', share: 0.2 },
+    { kind: 'spireClone', share: 0.2 },
+  ],
+  [
+    { kind: 'spireKnight', share: 0.3 },
+    { kind: 'spireMage', share: 0.25 },
+    { kind: 'spireClone', share: 0.2 },
+    { kind: 'spireSpark', share: 0.25 },
+  ],
+  [
+    { kind: 'spireKnight', share: 0.2 },
+    { kind: 'spireDrone', share: 0.2 },
+    { kind: 'spireMage', share: 0.2 },
+    { kind: 'spireClone', share: 0.2 },
+    { kind: 'spireSpark', share: 0.2 },
+  ],
+  [
+    { kind: 'spireDrone', share: 0.2 },
+    { kind: 'spireMage', share: 0.2 },
+    { kind: 'spireClone', share: 0.2 },
+    { kind: 'spireSpark', share: 0.2 },
+    { kind: 'spireKeeper', share: 0.2 },
+  ],
+  [
+    { kind: 'spireKnight', share: 0.15 },
+    { kind: 'spireDrone', share: 0.15 },
+    { kind: 'spireMage', share: 0.15 },
+    { kind: 'spireClone', share: 0.15 },
+    { kind: 'spireSpark', share: 0.2 },
+    { kind: 'spireKeeper', share: 0.2 },
+  ],
+];
+
 /** Wave table of every shipped biome, keyed by the biome id. */
 export const biomeWaveRecipes: Readonly<Record<BiomeId, readonly (readonly WaveRecipeEntry[])[]>> =
   {
     ruins: waveRecipes,
     mires: mireWaveRecipes,
+    spire: spireWaveRecipes,
   };

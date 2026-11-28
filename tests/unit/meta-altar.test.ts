@@ -70,8 +70,8 @@ describe('echoValue', () => {
     expect(echoValue(snapshot({ depthReached: 0, weapons: [], upgrades: [] }))).toBe(5);
   });
 
-  it('clamps depth to the shipped ten levels', () => {
-    expect(echoValue(snapshot({ depthReached: 99, weapons: [], upgrades: [] }))).toBe(5 + 90);
+  it('clamps depth to the twelve shipped levels', () => {
+    expect(echoValue(snapshot({ depthReached: 99, weapons: [], upgrades: [] }))).toBe(5 + 110);
   });
 
   it('clamps weapons and upgrades like the save layer does', () => {
@@ -81,7 +81,7 @@ describe('echoValue', () => {
       upgrades: Array.from({ length: 40 }, (_, index) => `upgrade-${index}`),
     });
 
-    expect(echoValue(echo)).toBe(5 + 90 + 8 + 32);
+    expect(echoValue(echo)).toBe(5 + 110 + 8 + 32);
   });
 
   it('turns garbage into the base price instead of NaN', () => {

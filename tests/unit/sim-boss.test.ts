@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { enemyDefinitions } from '../../src/data/enemies';
+import type { EchoSnapshot } from '../../src/data/echo';
+import type { WeaponId } from '../../src/data/weapons';
 import { roomConfig } from '../../src/data/room';
 import { simConfig } from '../../src/data/sim';
 import { updateBoss } from '../../src/sim/boss';
+import { spawnEcho } from '../../src/sim/echo';
 import { damageEnemy } from '../../src/sim/enemy';
 import { createPlayer, damagePlayer } from '../../src/sim/player';
 import { createRoom } from '../../src/sim/room';
+import { runStructure } from '../../src/sim/run';
+import { emptyTagCounts } from '../../src/sim/tags';
 import { World } from '../../src/sim/world';
 
 const DT = simConfig.fixedStep;
@@ -300,6 +305,86 @@ describe('Mother of Mires', () => {
     advanceUntil(world, () => world.enemies.some((enemy) => enemy.kind === 'gnatSwarm'));
 
     expect(world.enemies.filter((enemy) => enemy.kind === 'gnatSwarm').length).toBeGreaterThan(0);
+  });
+});
+
+describe('Antichronicler', () => {
+  function spireBossRoom(weapons: readonly WeaponId[] = ['sparkWand']) {
+    const world = makeWorld();
+    const player = createPlayer(world, { weapons });
+    const room = createRoom(world, runStructure.totalRooms - 1);
+    const boss = world.boss;
+
+    if (player === null || boss === null) {
+      throw new Error('expected a player and a boss');
+    }
+
+    player.invulnerableFor = 9999;
+
+    return { world, player, room, boss };
+  }
+
+  it('spawns in the final spire arena and wins by dying', () => {
+    const { world, room, boss } = spireBossRoom();
+
+    expect(room.biomeId).toBe('spire');
+    expect(room.bossId).toBe('antichronicler');
+    expect(boss.enemy.kind).toBe('antichronicler');
+    expect(boss.definition.title).toBe('АНТИХРОНИКЁР');
+
+    damageEnemy(world, boss.enemy.entity, 10_000);
+    world.step();
+
+    expect(room.status).toBe('won');
+  });
+
+  it('mirrors the player weapons when the run brought no Echo', () => {
+    const { world, boss } = spireBossRoom();
+
+    boss.enemy.entity.hp = 500;
+    world.step();
+    boss.actionCooldownFor = 0;
+    boss.actionIndex = 1;
+    world.step();
+
+    expect(boss.phase).toBe(2);
+    expect(boss.action).toBe('mirror');
+    expect(boss.windupTotal).toBe(1);
+
+    advanceUntil(world, () => world.mirror !== null);
+
+    expect(world.mirror?.name).toBe('ТЁМНОЕ ЗЕРКАЛО');
+    expect(world.mirror?.weapons.map((weapon) => weapon.id)).toEqual(['sparkWand']);
+    expect(world.mirror?.power).toBe(0.75);
+  });
+
+  it('mirrors the chosen Echo snapshot, not the current build', () => {
+    const { world, boss } = spireBossRoom([]);
+    const snapshot: EchoSnapshot = {
+      character: 'chronicler',
+      weapons: ['fireball'],
+      upgrades: [],
+      tags: emptyTagCounts(),
+      depthReached: 4,
+      createdAt: 1,
+      name: 'ПЛАМЕННОЕ ЭХО V',
+    };
+
+    spawnEcho(world, snapshot);
+    boss.enemy.entity.hp = 200;
+    world.step();
+    boss.actionCooldownFor = 0;
+    boss.actionIndex = 0;
+    world.step();
+
+    expect(boss.phase).toBe(3);
+    expect(boss.action).toBe('mirror');
+
+    advanceUntil(world, () => world.mirror !== null);
+
+    expect(world.mirror?.name).toBe('ПЛАМЕННОЕ ЭХО V');
+    expect(world.mirror?.weapons.map((weapon) => weapon.id)).toEqual(['fireball']);
+    expect(world.mirror?.power).toBe(1);
   });
 });
 

@@ -10,6 +10,7 @@ import type { EnemyId } from '../data/enemies';
 import { gameUi } from '../data/game-ui';
 import { hazardConfig } from '../data/hazards';
 import { shardDrop } from '../data/loot';
+import { mirrorConfig } from '../data/mirror';
 import { biomeMusicTrack, musicTracks } from '../data/music';
 import { palette } from '../data/palette';
 import { playerConfig, playerLimits, playerStats } from '../data/player';
@@ -172,6 +173,12 @@ export class GameScene extends Phaser.Scene {
   private echoCore: Phaser.GameObjects.Arc | null = null;
   private echoName: Phaser.GameObjects.Text | null = null;
   private echoOrbitBlades: Phaser.GameObjects.Arc[] = [];
+  private mirrorGlow: Phaser.GameObjects.Arc | null = null;
+  private mirrorRing: Phaser.GameObjects.Arc | null = null;
+  private mirrorCore: Phaser.GameObjects.Arc | null = null;
+  private mirrorName: Phaser.GameObjects.Text | null = null;
+  private mirrorBlades: Phaser.GameObjects.Arc[] = [];
+  private mirrorVisualId = 0;
   private enemySprites: Phaser.GameObjects.Image[] = [];
   private enemySpriteKeys: EnemyId[] = [];
   private bossRing: Phaser.GameObjects.Image | null = null;
@@ -237,6 +244,12 @@ export class GameScene extends Phaser.Scene {
     this.echoCore = null;
     this.echoName = null;
     this.echoOrbitBlades = [];
+    this.mirrorGlow = null;
+    this.mirrorRing = null;
+    this.mirrorCore = null;
+    this.mirrorName = null;
+    this.mirrorBlades = [];
+    this.mirrorVisualId = 0;
     this.bossRing = null;
     this.bossRingKey = null;
     this.world.shardsCollected = data.shards ?? 0;
@@ -350,6 +363,7 @@ export class GameScene extends Phaser.Scene {
     this.syncPool(this.summonCircles, this.world.summons);
     this.syncOrbits();
     this.syncEcho();
+    this.syncMirror();
     this.syncProjectiles();
     this.syncEnemyProjectiles();
     this.syncPool(this.shardCircles, this.world.shards);
@@ -1088,6 +1102,124 @@ export class GameScene extends Phaser.Scene {
 
       blade.setPosition(position.x, position.y).setVisible(true);
     });
+  }
+
+  /**
+   * Draw the Antichronicler's mirror copy.
+   *
+   * It reuses the Echo silhouette language but in danger red, with the copied
+   * Echo name above it. Orbit weapons of the copied build get their blades here
+   * so the player can read what the mirror is about to do.
+   */
+  private syncMirror(): void {
+    const mirror = this.world.mirror;
+
+    if (mirror === null) {
+      this.mirrorGlow?.setVisible(false);
+      this.mirrorRing?.setVisible(false);
+      this.mirrorCore?.setVisible(false);
+      this.mirrorName?.setVisible(false);
+
+      for (const blade of this.mirrorBlades) {
+        blade.setVisible(false);
+      }
+
+      return;
+    }
+
+    const danger = toColor(palette.danger);
+
+    if (this.mirrorGlow === null || this.mirrorVisualId !== mirror.entity.id) {
+      this.destroyMirrorVisuals();
+      this.mirrorVisualId = mirror.entity.id;
+      this.mirrorGlow = this.add.circle(0, 0, 30, danger, 0.08).setDepth(8);
+      this.mirrorRing = this.add
+        .circle(0, 0, 20, danger, 0.05)
+        .setStrokeStyle(2, danger, 0.65)
+        .setDepth(9);
+      this.mirrorCore = this.add.circle(0, 0, 5, danger, 0.8).setDepth(9);
+      this.mirrorName = this.add
+        .text(0, 0, mirror.name, {
+          fontFamily: uiFont.stack,
+          fontSize: `${uiFont.sizes.debug}px`,
+          color: palette.danger,
+        })
+        .setOrigin(0.5, 1)
+        .setDepth(12);
+
+      for (const weapon of mirror.weapons) {
+        if (weaponDefinitions[weapon.id].kind === 'orbit') {
+          this.mirrorBlades.push(this.add.circle(0, 0, 8, danger, 0.8).setDepth(10));
+        }
+      }
+    }
+
+    const { x, y } = mirror.entity;
+    const fade = Math.min(1, mirror.remaining / 1.5);
+
+    this.mirrorGlow
+      ?.setPosition(x, y)
+      .setVisible(true)
+      .setAlpha(0.08 * fade);
+    this.mirrorRing?.setPosition(x, y).setVisible(true);
+    this.mirrorCore?.setPosition(x, y).setVisible(true);
+    this.mirrorName
+      ?.setPosition(x, y - 28)
+      .setVisible(true)
+      .setText(mirror.name)
+      .setAlpha(fade);
+
+    let slot = 0;
+
+    for (const weapon of mirror.weapons) {
+      const definition = weaponDefinitions[weapon.id];
+
+      if (definition.kind !== 'orbit') {
+        continue;
+      }
+
+      for (const position of orbitBladePositions(
+        x,
+        y,
+        mirrorConfig.orbitRadius,
+        definition.orbit.count,
+        weapon.angle,
+      )) {
+        const blade = this.mirrorBlades[slot];
+
+        if (blade === undefined) {
+          break;
+        }
+
+        blade
+          .setPosition(position.x, position.y)
+          .setRadius(definition.orbit.bladeRadius)
+          .setFillStyle(toColor(palette[definition.color]), 0.8)
+          .setVisible(true);
+        slot += 1;
+      }
+    }
+
+    for (; slot < this.mirrorBlades.length; slot += 1) {
+      this.mirrorBlades[slot].setVisible(false);
+    }
+  }
+
+  private destroyMirrorVisuals(): void {
+    this.mirrorGlow?.destroy();
+    this.mirrorRing?.destroy();
+    this.mirrorCore?.destroy();
+    this.mirrorName?.destroy();
+
+    for (const blade of this.mirrorBlades) {
+      blade.destroy();
+    }
+
+    this.mirrorGlow = null;
+    this.mirrorRing = null;
+    this.mirrorCore = null;
+    this.mirrorName = null;
+    this.mirrorBlades = [];
   }
 
   private syncPool(

@@ -17,6 +17,8 @@ import type { HazardState } from './hazard';
 import { updateHazards } from './hazard';
 import type { InputState } from './input';
 import { noInput } from './input';
+import type { MirrorState } from './mirror';
+import { updateMirror } from './mirror';
 import type { PuddleState } from './puddle';
 import { updatePuddles } from './puddle';
 import type { ShardState } from './pickup';
@@ -120,6 +122,9 @@ export class World {
 
   /** Echo ally of the current run; `null` when the player brought none. */
   echo: EchoState | null = null;
+
+  /** Hostile mirror copy summoned by the third boss; invulnerable ghost. */
+  mirror: MirrorState | null = null;
 
   /** Active tag resonance between the player's and the Echo's builds. */
   resonance: ResonanceState | null = null;
@@ -311,6 +316,7 @@ export class World {
     updateBoss(this);
     updateWeapons(this);
     updateEcho(this);
+    updateMirror(this);
     updatePuddles(this);
     updateShards(this);
 

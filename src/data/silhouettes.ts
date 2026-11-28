@@ -972,6 +972,402 @@ export const silhouetteDefinitions = {
     ],
     ring: { radius: 70, color: 'poison', width: 3 },
   },
+  /**
+   * Biome 3 "Spire": angular, technical silhouettes. The knight carries a kite
+   * shield and a spear, the mage a staff, the drone a rotor cross; the clone is
+   * drawn as two offset diamonds that split into a shard on death.
+   */
+  spireKnight: {
+    size: 72,
+    orientation: 'facing',
+    bodyRadius: 14,
+    parts: [
+      {
+        shape: 'polygon',
+        fill: 'steel',
+        stroke: 'line',
+        strokeWidth: 2,
+        points: [
+          [28, 58],
+          [44, 58],
+          [42, 34],
+          [30, 34],
+        ],
+      },
+      {
+        shape: 'polygon',
+        fill: 'steel',
+        stroke: 'shard',
+        strokeWidth: 3,
+        alpha: 0.35,
+        points: [
+          [36, 6],
+          [54, 22],
+          [36, 50],
+          [18, 22],
+        ],
+      },
+      {
+        shape: 'line',
+        stroke: 'text',
+        width: 2,
+        points: [
+          [36, 2],
+          [36, 56],
+        ],
+      },
+      { shape: 'circle', fill: 'text', cx: 32, cy: 42, radius: 2 },
+      { shape: 'circle', fill: 'text', cx: 40, cy: 42, radius: 2 },
+    ],
+  },
+  spireMage: {
+    size: 64,
+    orientation: 'fixed',
+    bodyRadius: 14,
+    parts: [
+      {
+        shape: 'polygon',
+        fill: 'resonance',
+        stroke: 'line',
+        strokeWidth: 2,
+        points: [
+          [32, 10],
+          [44, 24],
+          [52, 58],
+          [12, 58],
+          [20, 24],
+        ],
+      },
+      {
+        shape: 'circle',
+        fill: 'resonance',
+        stroke: 'text',
+        strokeWidth: 2,
+        cx: 32,
+        cy: 18,
+        radius: 8,
+      },
+      {
+        shape: 'line',
+        stroke: 'shard',
+        width: 3,
+        points: [
+          [52, 58],
+          [56, 6],
+        ],
+      },
+      { shape: 'circle', fill: 'echo', cx: 56, cy: 6, radius: 4 },
+      { shape: 'circle', fill: 'text', cx: 28, cy: 20, radius: 2 },
+      { shape: 'circle', fill: 'text', cx: 36, cy: 20, radius: 2 },
+    ],
+  },
+  spireDrone: {
+    size: 48,
+    orientation: 'fixed',
+    bodyRadius: 9,
+    parts: [
+      {
+        shape: 'polygon',
+        fill: 'echo',
+        stroke: 'line',
+        strokeWidth: 2,
+        points: [
+          [24, 6],
+          [42, 24],
+          [24, 42],
+          [6, 24],
+        ],
+      },
+      {
+        shape: 'line',
+        stroke: 'text',
+        width: 1.5,
+        points: [
+          [4, 24],
+          [44, 24],
+        ],
+      },
+      {
+        shape: 'line',
+        stroke: 'text',
+        width: 1.5,
+        points: [
+          [24, 4],
+          [24, 44],
+        ],
+      },
+      { shape: 'circle', fill: 'danger', cx: 24, cy: 24, radius: 4 },
+    ],
+  },
+  spireClone: {
+    size: 64,
+    orientation: 'fixed',
+    bodyRadius: 14,
+    parts: [
+      {
+        shape: 'polygon',
+        fill: 'slow',
+        stroke: 'line',
+        strokeWidth: 1,
+        alpha: 0.4,
+        points: [
+          [32, 10],
+          [48, 26],
+          [32, 42],
+          [16, 26],
+        ],
+      },
+      {
+        shape: 'polygon',
+        fill: 'slow',
+        stroke: 'line',
+        strokeWidth: 2,
+        alpha: 0.85,
+        points: [
+          [40, 22],
+          [54, 36],
+          [40, 50],
+          [26, 36],
+        ],
+      },
+      { shape: 'circle', fill: 'text', cx: 36, cy: 34, radius: 2 },
+      { shape: 'circle', fill: 'text', cx: 44, cy: 34, radius: 2 },
+    ],
+  },
+  cloneShard: {
+    size: 40,
+    orientation: 'fixed',
+    bodyRadius: 8,
+    parts: [
+      {
+        shape: 'polygon',
+        fill: 'muted',
+        stroke: 'line',
+        strokeWidth: 1.5,
+        points: [
+          [20, 6],
+          [34, 20],
+          [20, 34],
+          [6, 20],
+        ],
+      },
+      { shape: 'circle', fill: 'text', cx: 20, cy: 20, radius: 2 },
+    ],
+  },
+  spireSpark: {
+    size: 48,
+    orientation: 'fixed',
+    bodyRadius: 9,
+    parts: [
+      {
+        shape: 'polygon',
+        fill: 'shock',
+        stroke: 'line',
+        strokeWidth: 1.5,
+        alpha: 0.9,
+        points: [
+          [26, 4],
+          [14, 24],
+          [22, 24],
+          [16, 44],
+          [34, 22],
+          [26, 22],
+        ],
+      },
+      { shape: 'circle', fill: 'danger', cx: 26, cy: 24, radius: 3 },
+    ],
+  },
+  spireKeeper: {
+    size: 96,
+    orientation: 'fixed',
+    bodyRadius: 18,
+    parts: [
+      {
+        shape: 'polygon',
+        fill: 'shard',
+        stroke: 'line',
+        strokeWidth: 2,
+        alpha: 0.85,
+        points: [
+          [48, 6],
+          [62, 24],
+          [58, 84],
+          [38, 84],
+          [34, 24],
+        ],
+      },
+      { shape: 'ellipse', fill: 'danger', cx: 48, cy: 34, width: 22, height: 10 },
+      { shape: 'circle', fill: 'text', cx: 48, cy: 34, radius: 3 },
+      {
+        shape: 'polygon',
+        fill: 'steel',
+        stroke: 'line',
+        strokeWidth: 1.5,
+        points: [
+          [30, 84],
+          [66, 84],
+          [72, 92],
+          [24, 92],
+        ],
+      },
+    ],
+  },
+  spireWarden: {
+    size: 96,
+    orientation: 'fixed',
+    bodyRadius: 32,
+    parts: [
+      {
+        shape: 'circle',
+        fill: 'danger',
+        stroke: 'shard',
+        strokeWidth: 3,
+        alpha: 0.9,
+        cx: 48,
+        cy: 48,
+        radius: 30,
+      },
+      { shape: 'circle', stroke: 'shard', strokeWidth: 2, cx: 48, cy: 48, radius: 38 },
+      {
+        shape: 'line',
+        stroke: 'text',
+        width: 3,
+        points: [
+          [48, 48],
+          [48, 26],
+        ],
+      },
+      {
+        shape: 'line',
+        stroke: 'text',
+        width: 3,
+        points: [
+          [48, 48],
+          [62, 54],
+        ],
+      },
+      {
+        shape: 'line',
+        stroke: 'shard',
+        width: 2,
+        points: [
+          [48, 8],
+          [48, 13],
+        ],
+      },
+      {
+        shape: 'line',
+        stroke: 'shard',
+        width: 2,
+        points: [
+          [48, 83],
+          [48, 88],
+        ],
+      },
+      {
+        shape: 'line',
+        stroke: 'shard',
+        width: 2,
+        points: [
+          [8, 48],
+          [13, 48],
+        ],
+      },
+      {
+        shape: 'line',
+        stroke: 'shard',
+        width: 2,
+        points: [
+          [83, 48],
+          [88, 48],
+        ],
+      },
+      { shape: 'circle', fill: 'text', cx: 48, cy: 48, radius: 5 },
+    ],
+  },
+  antichronicler: {
+    size: 160,
+    orientation: 'fixed',
+    bodyRadius: 56,
+    parts: [
+      {
+        shape: 'polygon',
+        fill: 'resonance',
+        stroke: 'danger',
+        strokeWidth: 4,
+        alpha: 0.9,
+        points: [
+          [80, 10],
+          [112, 40],
+          [104, 104],
+          [80, 142],
+          [56, 104],
+          [48, 40],
+        ],
+      },
+      {
+        shape: 'polygon',
+        fill: 'text',
+        stroke: 'echo',
+        strokeWidth: 2,
+        alpha: 0.25,
+        points: [
+          [80, 40],
+          [98, 66],
+          [80, 92],
+          [62, 66],
+        ],
+      },
+      {
+        shape: 'line',
+        stroke: 'shard',
+        width: 3,
+        points: [
+          [60, 22],
+          [52, 8],
+        ],
+      },
+      {
+        shape: 'line',
+        stroke: 'shard',
+        width: 3,
+        points: [
+          [80, 14],
+          [80, 4],
+        ],
+      },
+      {
+        shape: 'line',
+        stroke: 'shard',
+        width: 3,
+        points: [
+          [100, 22],
+          [108, 8],
+        ],
+      },
+      { shape: 'circle', fill: 'text', cx: 68, cy: 48, radius: 5 },
+      { shape: 'circle', fill: 'text', cx: 92, cy: 48, radius: 5 },
+      {
+        shape: 'line',
+        stroke: 'resonance',
+        width: 4,
+        points: [
+          [58, 112],
+          [44, 140],
+        ],
+      },
+      {
+        shape: 'line',
+        stroke: 'resonance',
+        width: 4,
+        points: [
+          [102, 112],
+          [116, 140],
+        ],
+      },
+    ],
+    ring: { radius: 72, color: 'resonance', width: 3 },
+  },
 } as const satisfies Record<EnemyId, SilhouetteDefinition>;
 
 export type SilhouetteDefinitions = typeof silhouetteDefinitions;

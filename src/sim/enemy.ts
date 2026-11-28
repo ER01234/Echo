@@ -635,6 +635,8 @@ export function damageEnemy(
     const kind = enemy.kind;
     const statuses = enemy.statuses.map((status) => status.id);
     const deathHazard = enemy.definition.deathHazard;
+    const deathSpawn = enemy.definition.deathSpawn;
+    const bodyRadius = entity.radius;
 
     despawnEnemy(world, enemy);
 
@@ -645,6 +647,21 @@ export function damageEnemy(
 
     if (deathHazard !== undefined) {
       spawnHazard(world, x, y, deathHazard);
+    }
+
+    if (deathSpawn !== undefined) {
+      const offset = bodyRadius + 8;
+
+      for (let index = 0; index < deathSpawn.count; index += 1) {
+        const angle = (TWO_PI * index) / Math.max(1, deathSpawn.count);
+
+        spawnEnemy(
+          world,
+          deathSpawn.kind,
+          x + Math.cos(angle) * offset,
+          y + Math.sin(angle) * offset,
+        );
+      }
     }
 
     spawnShard(world, x, y);
