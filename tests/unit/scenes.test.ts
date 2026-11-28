@@ -29,6 +29,12 @@ describe('sceneOrder', () => {
     expect(sceneOrder.indexOf(SceneKey.Meta)).toBeLessThan(sceneOrder.indexOf(SceneKey.Game));
   });
 
+  it('keeps the altar between the hub and the run', () => {
+    expect(sceneOrder.indexOf(SceneKey.Hub)).toBeLessThan(sceneOrder.indexOf(SceneKey.Altar));
+    expect(sceneOrder.indexOf(SceneKey.Meta)).toBeLessThan(sceneOrder.indexOf(SceneKey.Altar));
+    expect(sceneOrder.indexOf(SceneKey.Altar)).toBeLessThan(sceneOrder.indexOf(SceneKey.Game));
+  });
+
   it('leaves the game scene after boot', () => {
     expect(sceneOrder.indexOf(SceneKey.Boot)).toBeLessThan(sceneOrder.indexOf(SceneKey.Game));
   });

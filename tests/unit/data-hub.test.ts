@@ -101,6 +101,8 @@ describe('hub layout', () => {
       hubConfig.startKey,
       hubConfig.treeLabel,
       hubConfig.treeKey,
+      hubConfig.altarLabel,
+      hubConfig.altarKey,
       hubConfig.hint,
     ];
 
@@ -153,5 +155,15 @@ describe('hub layout', () => {
     const launchLeft = gameConfig.width / 2 - layout.buttonWidth / 2;
 
     expect(treeRight).toBeLessThan(launchLeft);
+  });
+
+  it('places the altar button clear of the launch button and the canvas edge', () => {
+    const layout = hubConfig.layout;
+    const altarLeft = layout.altarButtonX - layout.altarButtonWidth / 2;
+    const altarRight = layout.altarButtonX + layout.altarButtonWidth / 2;
+    const launchRight = gameConfig.width / 2 + layout.buttonWidth / 2;
+
+    expect(altarLeft).toBeGreaterThan(launchRight);
+    expect(altarRight).toBeLessThanOrEqual(layout.dividerRight);
   });
 });

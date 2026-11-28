@@ -722,6 +722,7 @@ describe('meta layer boundaries', () => {
 
   it('ships exactly the expected modules', () => {
     expect(metaSources).toEqual([
+      'altar.ts',
       'echo-preview.ts',
       'echo.ts',
       'hub.ts',

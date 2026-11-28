@@ -61,6 +61,7 @@ export class HubScene extends Phaser.Scene {
   private echoKeys: Phaser.Input.Keyboard.Key[] = [];
   private launchKeys: Phaser.Input.Keyboard.Key[] = [];
   private treeKey!: Phaser.Input.Keyboard.Key;
+  private altarKey!: Phaser.Input.Keyboard.Key;
   private launching = false;
 
   constructor() {
@@ -105,6 +106,10 @@ export class HubScene extends Phaser.Scene {
 
     if (Phaser.Input.Keyboard.JustDown(this.treeKey)) {
       this.openTree();
+    }
+
+    if (Phaser.Input.Keyboard.JustDown(this.altarKey)) {
+      this.openAltar();
     }
   }
 
@@ -407,6 +412,30 @@ export class HubScene extends Phaser.Scene {
       palette.resonance,
     ).setOrigin(0.5);
 
+    const altar = this.add
+      .rectangle(
+        layout.altarButtonX,
+        layout.buttonY,
+        layout.altarButtonWidth,
+        layout.buttonHeight,
+        toColor(palette.shard),
+        0.1,
+      )
+      .setStrokeStyle(2, toColor(palette.shard))
+      .setInteractive({ useHandCursor: true });
+
+    altar.on('pointerover', () => altar.setFillStyle(toColor(palette.shard), 0.2));
+    altar.on('pointerout', () => altar.setFillStyle(toColor(palette.shard), 0.1));
+    altar.on('pointerdown', () => this.openAltar());
+
+    this.text(
+      layout.altarButtonX,
+      layout.buttonY,
+      `${hubConfig.altarLabel} [${hubConfig.altarKey}]`,
+      sizes.status,
+      palette.shard,
+    ).setOrigin(0.5);
+
     this.text(centerX, layout.hintY, hubConfig.hint, sizes.hint, palette.muted).setOrigin(0.5);
 
     if (this.echoes.length === 0) {
@@ -444,6 +473,7 @@ export class HubScene extends Phaser.Scene {
       keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER),
     ];
     this.treeKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.T);
+    this.altarKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A);
   }
 
   /** Open the permanent upgrade tree; it reads and writes the same save. */
@@ -454,6 +484,16 @@ export class HubScene extends Phaser.Scene {
 
     this.launching = true;
     this.scene.start(SceneKey.Meta, {});
+  }
+
+  /** Open the Altar, where spare Echoes are melted into shards. */
+  private openAltar(): void {
+    if (this.launching) {
+      return;
+    }
+
+    this.launching = true;
+    this.scene.start(SceneKey.Altar, {});
   }
 
   private selectCharacter(id: CharacterId): void {

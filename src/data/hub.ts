@@ -33,7 +33,9 @@ export const hubConfig = {
   startKey: 'ПРОБЕЛ',
   treeLabel: 'ДЕРЕВО',
   treeKey: 'T',
-  hint: 'КЛИК — ПЕРСОНАЖ · 1–4 — ЭХО · T — ДЕРЕВО · ПРОБЕЛ — В ЗАБЕГ',
+  altarLabel: 'АЛТАРЬ',
+  altarKey: 'A',
+  hint: 'КЛИК — ПЕРСОНАЖ · 1–4 — ЭХО · T — ДЕРЕВО · A — АЛТАРЬ · ПРОБЕЛ — В ЗАБЕГ',
   separator: ' · ',
   /** Cells after the Echo slots hold the "no Echo" choice. */
   choiceCells: echoConfig.maxSlots + 1,
@@ -79,6 +81,8 @@ export const hubConfig = {
     buttonHeight: 58,
     treeButtonX: 260,
     treeButtonWidth: 260,
+    altarButtonX: 1020,
+    altarButtonWidth: 260,
     hintY: 638,
     statusY: 682,
     /** Inner offsets inside a card, from its top edge. */
