@@ -14,6 +14,7 @@ import { rememberHubSelection, resolveHubSelection } from '../meta/hub';
 import { loadSave, writeSave } from '../meta/save';
 import type { SaveStorage } from '../meta/save';
 import { createLocalStorageSaveStorage } from '../meta/storage';
+import { cheapestFirstNodeCost, hasOwnedNode } from '../meta/tree';
 import { echoPower } from '../sim/echo';
 import { dominantTag } from '../sim/tags';
 
@@ -445,6 +446,16 @@ export class HubScene extends Phaser.Scene {
         hubConfig.noEchoHint,
         sizes.hint,
         palette.muted,
+      ).setOrigin(0.5);
+    }
+
+    if (!hasOwnedNode(this.save) && this.save.meta.shards >= cheapestFirstNodeCost()) {
+      this.text(
+        centerX,
+        layout.firstNodeHintY,
+        hubConfig.firstNodeHint,
+        sizes.hint,
+        palette.heal,
       ).setOrigin(0.5);
     }
 

@@ -19,7 +19,14 @@ describe('computeRunRewards', () => {
   it('pays nothing extra for dying in the first room', () => {
     const rewards = computeRunRewards({ outcome: 'death', shardsCollected: 0, roomIndex: 0 });
 
-    expect(rewards).toEqual({ collected: 0, depthBonus: 0, bossBonus: 0, metaBonus: 0, total: 0 });
+    expect(rewards).toEqual({
+      collected: 0,
+      depthBonus: 0,
+      bossBonus: 0,
+      metaBonus: 0,
+      firstNodeBonus: 0,
+      total: 0,
+    });
   });
 
   it('pays collected shards plus a bonus per cleared room', () => {
@@ -147,14 +154,25 @@ describe('computeRunRewards', () => {
     });
 
     expect(rewards.total).toBe(
-      rewards.collected + rewards.depthBonus + rewards.bossBonus + rewards.metaBonus,
+      rewards.collected +
+        rewards.depthBonus +
+        rewards.bossBonus +
+        rewards.metaBonus +
+        rewards.firstNodeBonus,
     );
   });
 });
 
 describe('grantRunRewards', () => {
   function payout(total: number): RunRewards {
-    return { collected: total, depthBonus: 0, bossBonus: 0, metaBonus: 0, total };
+    return {
+      collected: total,
+      depthBonus: 0,
+      bossBonus: 0,
+      metaBonus: 0,
+      firstNodeBonus: 0,
+      total,
+    };
   }
 
   it('adds the payout to the meta currency', () => {

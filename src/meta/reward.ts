@@ -23,6 +23,12 @@ export interface RunRewardInput {
    * means no bonus; the extra shards are reported as `metaBonus`.
    */
   readonly shardMultiplier?: number;
+  /** Shards already in the wallet before this payout (task 3.9). */
+  readonly walletShards?: number;
+  /** True while the player owns no tree node yet (task 3.9). */
+  readonly guaranteeFirstNode?: boolean;
+  /** Price the guarantee tops the wallet up to; zero disables it. */
+  readonly firstNodeCost?: number;
 }
 
 export interface RunRewards {
@@ -34,6 +40,8 @@ export interface RunRewards {
   readonly bossBonus: number;
   /** Extra shards granted by the meta tree; already part of `total`. */
   readonly metaBonus: number;
+  /** Top-up that makes the first tree node affordable; already in `total`. */
+  readonly firstNodeBonus: number;
   readonly total: number;
 }
 
@@ -77,9 +85,23 @@ export function computeRunRewards(input: RunRewardInput): RunRewards {
     0,
     saveLimits.maxCurrency,
   );
-  const total = clampInteger(base + metaBonus, 0, saveLimits.maxCurrency);
+  const subtotal = clampInteger(base + metaBonus, 0, saveLimits.maxCurrency);
+  // Task 3.9: a player who owns no node yet must be able to buy one after the
+  // first run. The top-up looks at the wallet after this payout, so running
+  // without buying cannot farm shards: a wallet already at the price gets zero.
+  const wallet = clampInteger(input.walletShards, 0, saveLimits.maxCurrency);
+  const firstNodeCost = clampInteger(input.firstNodeCost, 0, saveLimits.maxCurrency);
+  const firstNodeBonus =
+    input.guaranteeFirstNode === true
+      ? clampInteger(
+          firstNodeCost - Math.min(saveLimits.maxCurrency, wallet + subtotal),
+          0,
+          saveLimits.maxCurrency,
+        )
+      : 0;
+  const total = clampInteger(subtotal + firstNodeBonus, 0, saveLimits.maxCurrency);
 
-  return { collected, depthBonus, bossBonus, metaBonus, total };
+  return { collected, depthBonus, bossBonus, metaBonus, firstNodeBonus, total };
 }
 
 /**

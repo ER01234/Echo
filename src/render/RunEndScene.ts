@@ -18,7 +18,7 @@ import type { SaveData } from '../data/save';
 import { loadSave, writeSave } from '../meta/save';
 import type { SaveStorage } from '../meta/save';
 import { createLocalStorageSaveStorage } from '../meta/storage';
-import { metaRunBonuses } from '../meta/tree';
+import { cheapestFirstNodeCost, hasOwnedNode, metaRunBonuses } from '../meta/tree';
 import { emptyTagCounts } from '../sim/tags';
 import type { TagCounts } from '../sim/tags';
 
@@ -102,6 +102,9 @@ export class RunEndScene extends Phaser.Scene {
       shardsCollected: this.runShards,
       roomIndex,
       shardMultiplier: bonuses.shardMultiplier,
+      walletShards: save.meta.shards,
+      guaranteeFirstNode: !hasOwnedNode(save),
+      firstNodeCost: cheapestFirstNodeCost(),
     });
     this.preview = createEchoPreview({
       weaponIds: this.weaponIds,
@@ -291,10 +294,10 @@ export class RunEndScene extends Phaser.Scene {
     const muted = textStyle(uiFont.sizes.hud, palette.muted);
     const value = textStyle(uiFont.sizes.hud, palette.text);
     const hasMetaBonus = this.rewards.metaBonus > 0;
-    const rowY = (index: number): number =>
-      layout.panelTop +
-      layout.rowTop +
-      index * (hasMetaBonus ? layout.rowHeight - layout.metaBonusRowShrink : layout.rowHeight);
+    const hasFirstNodeBonus = this.rewards.firstNodeBonus > 0;
+    const extraRows = (hasMetaBonus ? 1 : 0) + (hasFirstNodeBonus ? 1 : 0);
+    const rowStep = layout.rowHeight - layout.bonusRowShrink * extraRows;
+    const rowY = (index: number): number => layout.panelTop + layout.rowTop + index * rowStep;
     let row = 0;
 
     const addRow = (label: string, text: string, style = value): void => {
@@ -318,6 +321,14 @@ export class RunEndScene extends Phaser.Scene {
         runEndConfig.rewardMetaLabel,
         `+${this.rewards.metaBonus}`,
         textStyle(uiFont.sizes.hud, palette.resonance),
+      );
+    }
+
+    if (hasFirstNodeBonus) {
+      addRow(
+        runEndConfig.rewardFirstNodeLabel,
+        `+${this.rewards.firstNodeBonus}`,
+        textStyle(uiFont.sizes.hud, palette.heal),
       );
     }
 

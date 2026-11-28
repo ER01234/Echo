@@ -36,6 +36,7 @@ export const runEndConfig = {
   rewardDepthLabel: 'БОНУС ГЛУБИНЫ',
   rewardBossLabel: 'БОНУС ЗА БОССА',
   rewardMetaLabel: 'БОНУС ДЕРЕВА',
+  rewardFirstNodeLabel: 'ПЕРВЫЙ УЗЕЛ',
   rewardTotalLabel: 'ИТОГО',
   metaTotalLabel: 'ВСЕГО ОСКОЛКОВ',
   savedLabel: 'ПРОГРЕСС СОХРАНЁН',
@@ -90,8 +91,8 @@ export const runEndConfig = {
     panelGap: 40,
     rowTop: 30,
     rowHeight: 34,
-    /** Rows get tighter when the meta-tree bonus adds a sixth line. */
-    metaBonusRowShrink: 6,
+    /** Rows get tighter when one or two bonus lines are added. */
+    bonusRowShrink: 6,
     weaponsLineGap: 22,
     weaponsLineSpacing: 6,
     savedY: 654,

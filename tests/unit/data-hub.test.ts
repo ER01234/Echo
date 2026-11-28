@@ -97,6 +97,7 @@ describe('hub layout', () => {
       hubConfig.noneTitle,
       hubConfig.noneBody,
       hubConfig.noEchoHint,
+      hubConfig.firstNodeHint,
       hubConfig.startLabel,
       hubConfig.startKey,
       hubConfig.treeLabel,
@@ -137,6 +138,8 @@ describe('hub layout', () => {
     expect(layout.characterTop).toBeGreaterThan(layout.dividerY);
     expect(characterBottom).toBeLessThan(layout.echoTop);
     expect(echoBottom).toBeLessThan(layout.echoHintY);
+    expect(layout.echoHintY).toBeLessThan(layout.firstNodeHintY);
+    expect(layout.firstNodeHintY).toBeLessThan(buttonTop);
     expect(layout.echoHintY).toBeLessThan(buttonTop);
     expect(buttonBottom).toBeLessThan(layout.hintY);
     expect(layout.hintY).toBeLessThan(layout.statusY);

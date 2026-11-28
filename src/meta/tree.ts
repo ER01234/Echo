@@ -72,6 +72,41 @@ export function nextNodeInBranch(save: SaveData, branch: MetaBranchId): MetaNode
   return null;
 }
 
+/**
+ * Price of the cheapest first-tier node.
+ *
+ * Task 3.9 guarantees a first purchase by topping a first wallet up to this
+ * price. The number comes from the tree data, so a price change cannot leave
+ * the funnel behind.
+ */
+export function cheapestFirstNodeCost(): number {
+  let cheapest: number | null = null;
+
+  for (const node of metaNodes) {
+    if (node.requires !== null) {
+      continue;
+    }
+
+    if (cheapest === null || node.cost < cheapest) {
+      cheapest = node.cost;
+    }
+  }
+
+  return cheapest ?? 0;
+}
+
+/**
+ * True when the save owns at least one node this build knows.
+ *
+ * Unknown ids from an old or hand-edited save do not count: they give no bonus,
+ * so they must not disable the first-node guarantee either.
+ */
+export function hasOwnedNode(save: SaveData): boolean {
+  const { purchased } = readMeta(save);
+
+  return purchased.some((id) => isMetaNodeId(id));
+}
+
 export interface MetaPurchase {
   /** A fresh, sanitized document; the input is never mutated. */
   readonly save: SaveData;
