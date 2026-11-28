@@ -6,6 +6,7 @@ import type { BiomeId } from '../data/biomes';
 import { echoCombatConfig } from '../data/echo';
 import type { EchoSnapshot } from '../data/echo';
 import { enemyDefinitions, enemyRing } from '../data/enemies';
+import type { EnemyId } from '../data/enemies';
 import { gameUi } from '../data/game-ui';
 import { hazardConfig } from '../data/hazards';
 import { shardDrop } from '../data/loot';
@@ -55,6 +56,15 @@ import { isDebugEnabled } from '../ui/debug-flag';
 import { drawArenaTiles } from './ArenaTiles';
 import { BossHud } from './BossHud';
 import { DebugOverlay } from './DebugOverlay';
+import {
+  enemyRingTextureKey,
+  enemyTextureKey,
+  ensureEnemySilhouettes,
+  silhouetteAlpha,
+  silhouetteRing,
+  silhouetteRotation,
+  silhouetteScale,
+} from './EnemySilhouettes';
 import { Hud } from './Hud';
 import { PortalChoice } from './PortalChoice';
 import { UpgradeChoice } from './UpgradeChoice';
@@ -162,7 +172,10 @@ export class GameScene extends Phaser.Scene {
   private echoCore: Phaser.GameObjects.Arc | null = null;
   private echoName: Phaser.GameObjects.Text | null = null;
   private echoOrbitBlades: Phaser.GameObjects.Arc[] = [];
-  private enemyCircles: Phaser.GameObjects.Arc[] = [];
+  private enemySprites: Phaser.GameObjects.Image[] = [];
+  private enemySpriteKeys: EnemyId[] = [];
+  private bossRing: Phaser.GameObjects.Image | null = null;
+  private bossRingKey: string | null = null;
   private statusRings: Phaser.GameObjects.Arc[] = [];
   private telegraphGraphics!: Phaser.GameObjects.Graphics;
   private projectileCircles: Phaser.GameObjects.Arc[] = [];
@@ -224,6 +237,8 @@ export class GameScene extends Phaser.Scene {
     this.echoCore = null;
     this.echoName = null;
     this.echoOrbitBlades = [];
+    this.bossRing = null;
+    this.bossRingKey = null;
     this.world.shardsCollected = data.shards ?? 0;
     createRoom(this.world, roomIndex, this.biomeId);
 
@@ -255,6 +270,7 @@ export class GameScene extends Phaser.Scene {
     camera.setBounds(0, 0, this.world.arenaWidth, this.world.arenaHeight);
 
     drawArenaTiles(this, this.world, biomeDefinitions[this.biomeId]);
+    ensureEnemySilhouettes(this);
     this.createEnemyPool();
     this.createStatusPool();
     this.telegraphGraphics = this.add.graphics().setDepth(6);
@@ -326,6 +342,7 @@ export class GameScene extends Phaser.Scene {
     this.playerCore.setPosition(entity.x, entity.y);
 
     this.syncEnemies();
+    this.syncBossRing(time);
     this.syncStatuses();
     this.syncTelegraphs();
     this.syncPuddles();
@@ -386,44 +403,76 @@ export class GameScene extends Phaser.Scene {
   }
 
   private createEnemyPool(): void {
-    this.enemyCircles = [];
+    this.enemySprites = [];
+    this.enemySpriteKeys = [];
 
     for (let i = 0; i < enemyRing.count; i += 1) {
-      const circle = this.add
-        .circle(0, 0, enemyDefinitions.crawler.radius, colors.steel, 0.9)
-        .setDepth(5)
-        .setVisible(false);
+      const sprite = this.add.image(0, 0, enemyTextureKey('crawler')).setDepth(5).setVisible(false);
 
-      this.enemyCircles.push(circle);
+      this.enemySprites.push(sprite);
+      this.enemySpriteKeys.push('crawler');
     }
   }
 
-  /** Mirror every enemy with its type colour, radius and elite outline. */
+  /**
+   * Mirror every enemy with its silhouette.
+   *
+   * The texture is swapped only when the slot changes type, which keeps 150
+   * draws cheap; rotation is data-driven, so only directional silhouettes turn.
+   */
   private syncEnemies(): void {
-    for (let i = 0; i < this.enemyCircles.length; i += 1) {
-      const circle = this.enemyCircles[i];
+    for (let i = 0; i < this.enemySprites.length; i += 1) {
+      const sprite = this.enemySprites[i];
 
       if (i >= this.world.enemies.length) {
-        if (circle.visible) {
-          circle.setVisible(false);
+        if (sprite.visible) {
+          sprite.setVisible(false);
         }
 
         continue;
       }
 
       const enemy = this.world.enemies[i];
-      const definition = enemy.definition;
-      const fading = enemy.phase === 'windup' && definition.attack?.kind === 'blink' ? 0.35 : 0.9;
-      const strokeWidth = definition.role === 'boss' ? 4 : definition.role === 'elite' ? 3 : 0;
-      const strokeColor = definition.role === 'boss' ? colors.danger : colors.shard;
+      const kind = enemy.kind;
 
-      circle
+      if (this.enemySpriteKeys[i] !== kind) {
+        sprite.setTexture(enemyTextureKey(kind));
+        this.enemySpriteKeys[i] = kind;
+      }
+
+      sprite
         .setPosition(enemy.entity.x, enemy.entity.y)
-        .setRadius(enemy.entity.radius)
-        .setFillStyle(toColor(palette[definition.color]), fading)
-        .setStrokeStyle(strokeWidth, strokeColor, 0.9)
+        .setScale(silhouetteScale(kind, enemy.entity.radius))
+        .setRotation(silhouetteRotation(kind, enemy.facing))
+        .setAlpha(silhouetteAlpha(kind, enemy.phase))
         .setVisible(true);
     }
+  }
+
+  /** Slow decorative ring behind a boss, baked from the same silhouette data. */
+  private syncBossRing(time: number): void {
+    const boss = this.world.boss;
+    const ring = boss === null ? null : silhouetteRing(boss.enemy.kind);
+
+    if (boss === null || ring === null) {
+      this.bossRing?.setVisible(false);
+      return;
+    }
+
+    const kind = boss.enemy.kind;
+    const key = enemyRingTextureKey(kind);
+
+    if (this.bossRing === null || this.bossRingKey !== key) {
+      this.bossRing?.destroy();
+      this.bossRing = this.add.image(0, 0, key).setDepth(4).setAlpha(0.55);
+      this.bossRingKey = key;
+    }
+
+    this.bossRing
+      .setPosition(boss.enemy.entity.x, boss.enemy.entity.y)
+      .setScale(silhouetteScale(kind, boss.enemy.entity.radius))
+      .setRotation((time / 1000) * 0.45)
+      .setVisible(true);
   }
 
   /** One transparent ring per enemy slot, tinted by its dominant status. */
