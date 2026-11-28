@@ -30,10 +30,13 @@ describe('portal rolls', () => {
     }
   });
 
-  it('keeps the elite portal for rooms before the last wave', () => {
+  it('keeps the elite portal for rooms before the last wave of either biome', () => {
     expect(availableAlternatives(0)).toContain('elite');
     expect(availableAlternatives(1)).toContain('elite');
     expect(availableAlternatives(2)).not.toContain('elite');
+    expect(availableAlternatives(4)).toContain('elite');
+    expect(availableAlternatives(5)).toContain('elite');
+    expect(availableAlternatives(6)).not.toContain('elite');
   });
 
   it('is reproducible by seed and room', () => {

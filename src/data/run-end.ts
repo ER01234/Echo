@@ -1,4 +1,3 @@
-import { roomConfig } from './room';
 import type { ContentTag } from './tags';
 
 /**
@@ -19,7 +18,7 @@ export const runEndConfig = {
   deathTitle: 'ЭХО ПОГИБЛО',
   deathSubtitle: 'НО СМЕРТЬ ОСТАВИЛА СЛЕД',
   victoryTitle: 'ЗАБЕГ ПРОЙДЕН',
-  victorySubtitle: 'РУИНЫ ПАЛИ',
+  victorySubtitle: 'ТОПИ ПАЛИ',
   echoBornLabel: 'РОДИЛОСЬ ЭХО',
   echoSlotLabel: 'СЛОТ',
   echoOf: 'ИЗ',
@@ -34,7 +33,7 @@ export const runEndConfig = {
   rewardTitle: 'НАГРАДА',
   rewardCollectedLabel: 'ОСКОЛКИ ЗАБЕГА',
   rewardDepthLabel: 'БОНУС ГЛУБИНЫ',
-  rewardBossLabel: 'БОНУС ЗА БОССА',
+  rewardBossLabel: 'БОНУС ЗА БОССОВ',
   rewardMetaLabel: 'БОНУС ДЕРЕВА',
   rewardFirstNodeLabel: 'ПЕРВЫЙ УЗЕЛ',
   rewardTotalLabel: 'ИТОГО',
@@ -45,18 +44,21 @@ export const runEndConfig = {
   victoryHint: 'ПРОБЕЛ — НА СТОЯНКУ · R — В ХАБ',
   noWeapons: '—',
   noTag: 'БЕЗ ТЕГА',
-  depthBossVictory: 'ВСЕ КОМНАТЫ + БОСС',
+  depthBossVictory: 'ВСЕ КОМНАТЫ',
   depthBossFight: 'АРЕНА БОССА',
   depthRoomPrefix: 'КОМНАТА',
   depthOf: 'ИЗ',
-  /** Wave rooms plus the boss arena, used by the depth line. */
-  depthRoomsTotal: roomConfig.bossRoomIndex + 1,
+  /**
+   * Rooms of a full run: two biomes of three waves plus a boss each. Kept in
+   * sync with `runStructure.totalRooms` by a test.
+   */
+  depthRoomsTotal: 8,
   /**
    * Meta shards for every cleared room of the run (docs/02 section 8: shards
    * are earned for kills, depth and bosses).
    */
   shardsPerRoom: 5,
-  /** Meta shards for defeating the biome boss. */
+  /** Meta shards for each defeated biome boss. */
   bossBonus: 100,
   /** Echo birth animation, milliseconds and pixels. */
   animation: {

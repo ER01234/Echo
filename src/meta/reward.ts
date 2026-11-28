@@ -16,8 +16,13 @@ import { sanitizeSave } from './save';
 export interface RunRewardInput {
   readonly outcome: RunOutcome;
   readonly shardsCollected: number;
-  /** Index of the room the run ended in; the boss arena is the last index. */
+  /** Index of the room the run ended in; the run's last room is the boss. */
   readonly roomIndex: number;
+  /**
+   * Bosses defeated during the run (0..biomesPerRun). Omitted means "one on
+   * victory, none on death", which keeps older callers behaving as before.
+   */
+  readonly bossesDefeated?: number;
   /**
    * Permanent shard bonus from the meta tree (task 3.7). `1` or a broken value
    * means no bonus; the extra shards are reported as `metaBonus`.
@@ -34,9 +39,9 @@ export interface RunRewardInput {
 export interface RunRewards {
   /** Shards picked up during the run. */
   readonly collected: number;
-  /** Shards for every room the run cleared, including the boss on victory. */
+  /** Shards for every room the run cleared, including bosses. */
   readonly depthBonus: number;
-  /** Shards for the boss; zero unless the run was won. */
+  /** Shards for every boss defeated; zero for a bossless run. */
   readonly bossBonus: number;
   /** Extra shards granted by the meta tree; already part of `total`. */
   readonly metaBonus: number;
@@ -45,8 +50,8 @@ export interface RunRewards {
   readonly total: number;
 }
 
-/** Wave rooms plus the boss arena: the deepest a run can get. */
-const MAX_CLEARED_ROOMS = runStructure.bossRoomIndex + 1;
+/** Every room of a full run: two biomes of three waves plus a boss each. */
+const MAX_CLEARED_ROOMS = runStructure.totalRooms;
 
 function clampInteger(value: unknown, min: number, max: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -59,10 +64,11 @@ function clampInteger(value: unknown, min: number, max: number): number {
 /**
  * Split the payout into its parts.
  *
- * Hostile input cannot inflate the reward: the shard count, the room index and
- * the total are all clamped, and a non-numeric value earns nothing. A won run
- * counts its boss room as cleared, so victory always pays more than dying on
- * the same depth.
+ * Hostile input cannot inflate the reward: the shard count, the room index, the
+ * boss count and the total are all clamped, and a non-numeric value earns
+ * nothing. A won run counts its boss room as cleared, so victory always pays
+ * more than dying on the same depth. The boss bonus is paid per boss, so a run
+ * that fell in the second biome still gets credit for the first one.
  */
 export function computeRunRewards(input: RunRewardInput): RunRewards {
   const collected = clampInteger(input.shardsCollected, 0, saveLimits.maxCurrency);
@@ -72,7 +78,13 @@ export function computeRunRewards(input: RunRewardInput): RunRewards {
     input.outcome === 'victory' ? roomIndex + 1 : roomIndex,
   );
   const depthBonus = clearedRooms * runEndConfig.shardsPerRoom;
-  const bossBonus = input.outcome === 'victory' ? runEndConfig.bossBonus : 0;
+  const bossesDefeated =
+    input.bossesDefeated === undefined
+      ? input.outcome === 'victory'
+        ? 1
+        : 0
+      : clampInteger(input.bossesDefeated, 0, runStructure.biomesPerRun);
+  const bossBonus = bossesDefeated * runEndConfig.bossBonus;
   const base = collected + depthBonus + bossBonus;
   const multiplier =
     typeof input.shardMultiplier === 'number' && Number.isFinite(input.shardMultiplier)

@@ -5,7 +5,7 @@ import { biomeWaveRecipes, roomConfig } from '../data/room';
 import { spawnBoss } from './boss';
 import { spawnEnemyRing } from './enemy';
 import { Rng } from './rng';
-import { isBossRoom } from './run';
+import { biomeIdForRoom, isBossRoom } from './run';
 import type { World } from './world';
 
 export type RoomKind = 'wave' | 'boss';
@@ -104,7 +104,7 @@ function distributeGroups(count: number, waveIndex: number, biomeId: BiomeId): E
 export function generateWave(
   roomIndex: number,
   seed: number,
-  biomeId: BiomeId = 'ruins',
+  biomeId: BiomeId = biomeIdForRoom(roomIndex),
 ): WavePlan {
   if (!Number.isInteger(roomIndex) || roomIndex < 0) {
     throw new Error(`Room index must be a non-negative integer, got ${roomIndex}`);
@@ -162,11 +162,15 @@ function generateBossPlan(): WavePlan {
 /**
  * Attach a freshly generated room to the world.
  *
- * `biomeId` chooses the wave table, the elite and the boss; the run structure
- * (task 4.1b) will derive it from the room index, while tests and the `?biome`
- * dev shortcut pass it directly.
+ * The biome is derived from the global room index through `biomeOrder`, so a
+ * run switches from the ruins to the mires exactly at room 4. Tests and the
+ * `?biome` dev shortcut may override it, which keeps single-biome checks cheap.
  */
-export function createRoom(world: World, roomIndex = 0, biomeId: BiomeId = 'ruins'): RoomState {
+export function createRoom(
+  world: World,
+  roomIndex = 0,
+  biomeId: BiomeId = biomeIdForRoom(roomIndex),
+): RoomState {
   if (world.room !== null) {
     throw new Error('World already has a room');
   }

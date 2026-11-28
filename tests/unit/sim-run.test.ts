@@ -1,31 +1,79 @@
 import { describe, expect, it } from 'vitest';
+import { biomeOrder } from '../../src/data/biomes';
 import { stagingConfig } from '../../src/data/staging';
 import {
+  biomeIdForRoom,
+  biomeIndexForRoom,
   canRest,
+  clampBossesDefeated,
   createStagingState,
+  firstRoomOfBiome,
   isBiomeComplete,
   isBossRoom,
   isRunComplete,
   restAtStaging,
+  roomIndexInBiome,
   runStructure,
   stagingHealAmount,
 } from '../../src/sim/run';
 
 describe('run structure', () => {
-  it('places three wave rooms before the boss arena', () => {
+  it('places three wave rooms and a boss in each biome', () => {
     expect(runStructure.waveRoomsPerBiome).toBe(3);
     expect(runStructure.bossRoomIndex).toBe(3);
+    expect(runStructure.roomsPerBiome).toBe(4);
+    expect(runStructure.biomesPerRun).toBe(2);
+    expect(runStructure.totalRooms).toBe(8);
 
     expect(isBossRoom(0)).toBe(false);
     expect(isBossRoom(2)).toBe(false);
     expect(isBossRoom(3)).toBe(true);
+    expect(isBossRoom(4)).toBe(false);
+    expect(isBossRoom(6)).toBe(false);
+    expect(isBossRoom(7)).toBe(true);
     expect(isBiomeComplete(2)).toBe(false);
     expect(isBiomeComplete(3)).toBe(true);
+    expect(isBiomeComplete(7)).toBe(true);
   });
 
-  it('treats the shipped biome as the end of the prototype run', () => {
-    expect(runStructure.biomesPerRun).toBe(1);
-    expect(isRunComplete(0)).toBe(true);
+  it('maps a global room index to its biome', () => {
+    expect(biomeIndexForRoom(0)).toBe(0);
+    expect(biomeIndexForRoom(3)).toBe(0);
+    expect(biomeIndexForRoom(4)).toBe(1);
+    expect(biomeIndexForRoom(7)).toBe(1);
+
+    expect(roomIndexInBiome(4)).toBe(0);
+    expect(roomIndexInBiome(6)).toBe(2);
+
+    expect(biomeIdForRoom(0)).toBe('ruins');
+    expect(biomeIdForRoom(3)).toBe('ruins');
+    expect(biomeIdForRoom(4)).toBe('mires');
+    expect(biomeIdForRoom(7)).toBe('mires');
+    expect(firstRoomOfBiome(0)).toBe(0);
+    expect(firstRoomOfBiome(1)).toBe(4);
+
+    expect(biomeOrder).toHaveLength(runStructure.biomesPerRun);
+  });
+
+  it('treats the second biome as the end of the prototype run', () => {
+    expect(isRunComplete(0)).toBe(false);
+    expect(isRunComplete(1)).toBe(true);
+  });
+
+  it('clamps the carried boss counter', () => {
+    expect(clampBossesDefeated(0)).toBe(0);
+    expect(clampBossesDefeated(1)).toBe(1);
+    expect(clampBossesDefeated(2)).toBe(2);
+    expect(clampBossesDefeated(5)).toBe(runStructure.biomesPerRun);
+    expect(clampBossesDefeated(-3)).toBe(0);
+    expect(clampBossesDefeated(1.8)).toBe(1);
+    expect(clampBossesDefeated(Number.NaN)).toBe(0);
+  });
+
+  it('rejects invalid indexes instead of guessing', () => {
+    expect(() => biomeIndexForRoom(-1)).toThrow(/room index/i);
+    expect(() => roomIndexInBiome(1.5)).toThrow(/room index/i);
+    expect(() => firstRoomOfBiome(-1)).toThrow(/biome index/i);
   });
 });
 

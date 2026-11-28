@@ -6,6 +6,7 @@ import { simConfig } from '../../src/data/sim';
 import { createPlayer, damagePlayer } from '../../src/sim/player';
 import { spawnEnemyRing } from '../../src/sim/enemy';
 import { createRoom, generateWave, waveCount } from '../../src/sim/room';
+import { runStructure } from '../../src/sim/run';
 import { World } from '../../src/sim/world';
 
 const DT = simConfig.fixedStep;
@@ -123,6 +124,30 @@ describe('biome rooms', () => {
     expect(room.biomeId).toBe('mires');
     expect(room.bossId).toBe('mireMother');
     expect(world.boss?.enemy.kind).toBe('mireMother');
+  });
+
+  it('derives the biome and the boss from the global room index', () => {
+    const ruinsWorld = makeWorld();
+    const ruinsRoom = createRoom(ruinsWorld, runStructure.bossRoomIndex);
+
+    expect(ruinsRoom.biomeId).toBe('ruins');
+    expect(ruinsRoom.bossId).toBe('stoneGuardian');
+
+    const miresWorld = makeWorld();
+    const miresRoom = createRoom(miresWorld, runStructure.totalRooms - 1);
+
+    expect(miresRoom.kind).toBe('boss');
+    expect(miresRoom.biomeId).toBe('mires');
+    expect(miresRoom.bossId).toBe('mireMother');
+    expect(miresWorld.boss?.enemy.kind).toBe('mireMother');
+  });
+
+  it('starts the mires wave rooms after the ruins boss', () => {
+    const world = makeWorld();
+    const room = createRoom(world, runStructure.roomsPerBiome);
+
+    expect(room.kind).toBe('wave');
+    expect(room.biomeId).toBe('mires');
   });
 
   it('rejects an unknown biome instead of falling back silently', () => {

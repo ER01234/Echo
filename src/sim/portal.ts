@@ -2,7 +2,7 @@ import { portalDefinitions } from '../data/portals';
 import type { PortalDefinition, PortalType } from '../data/portals';
 import type { PlayerState } from './player';
 import { Rng } from './rng';
-import { runStructure } from './run';
+import { roomIndexInBiome, runStructure } from './run';
 import type { World } from './world';
 
 const PORTAL_SEED_STRIDE = 104729;
@@ -10,13 +10,13 @@ const PORTAL_SEED_SALT = 0x85ebca6b;
 const UINT32 = 0x100000000;
 
 /**
- * The second portal for a room. Elite is skipped in the last wave room so the
- * boss arena never receives a bonus elite.
+ * The second portal for a room. Elite is skipped in the last wave room of any
+ * biome so a boss arena never receives a bonus elite.
  */
 export function availableAlternatives(roomIndex: number): readonly PortalType[] {
   const alternatives: PortalType[] = ['heal', 'shards'];
 
-  if (roomIndex < runStructure.bossRoomIndex - 1) {
+  if (roomIndexInBiome(roomIndex) < runStructure.bossRoomIndex - 1) {
     alternatives.push('elite');
   }
 

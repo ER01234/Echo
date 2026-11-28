@@ -78,3 +78,10 @@ export const biomeDefinitions = {
 } as const satisfies Record<string, BiomeDefinition>;
 
 export type BiomeId = keyof typeof biomeDefinitions;
+
+/**
+ * The order biomes are played in a run (docs/02: three biomes; the prototype
+ * ships two). The run structure derives every room's biome from this list, so
+ * adding a biome is a data change plus the run length.
+ */
+export const biomeOrder: readonly BiomeId[] = ['ruins', 'mires'];

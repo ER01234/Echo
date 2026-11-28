@@ -6,12 +6,14 @@ import type { RunOutcome } from '../../src/data/run-end';
 import { computeRunRewards, grantRunRewards } from '../../src/meta/reward';
 import type { RunRewards } from '../../src/meta/reward';
 import { createDefaultSave } from '../../src/meta/save';
+import { runStructure } from '../../src/sim/run';
 
 describe('run reward tuning', () => {
-  it('pays per cleared room and for the boss', () => {
+  it('pays per cleared room and per defeated boss', () => {
     expect(runEndConfig.shardsPerRoom).toBe(5);
     expect(runEndConfig.bossBonus).toBe(100);
-    expect(runEndConfig.depthRoomsTotal).toBe(4);
+    expect(runEndConfig.depthRoomsTotal).toBe(8);
+    expect(runEndConfig.depthRoomsTotal).toBe(runStructure.totalRooms);
   });
 });
 
@@ -44,6 +46,43 @@ describe('computeRunRewards', () => {
     expect(rewards.depthBonus).toBe(4 * runEndConfig.shardsPerRoom);
     expect(rewards.bossBonus).toBe(runEndConfig.bossBonus);
     expect(rewards.total).toBe(127);
+  });
+
+  it('pays for every boss defeated before the run ended', () => {
+    const secondBiomeDeath = computeRunRewards({
+      outcome: 'death',
+      shardsCollected: 10,
+      roomIndex: 5,
+      bossesDefeated: 1,
+    });
+
+    expect(secondBiomeDeath.depthBonus).toBe(5 * runEndConfig.shardsPerRoom);
+    expect(secondBiomeDeath.bossBonus).toBe(runEndConfig.bossBonus);
+
+    const fullVictory = computeRunRewards({
+      outcome: 'victory',
+      shardsCollected: 10,
+      roomIndex: 7,
+      bossesDefeated: 2,
+    });
+
+    expect(fullVictory.depthBonus).toBe(runStructure.totalRooms * runEndConfig.shardsPerRoom);
+    expect(fullVictory.bossBonus).toBe(2 * runEndConfig.bossBonus);
+  });
+
+  it('clamps a hostile boss count instead of inflating the payout', () => {
+    const count = (bossesDefeated: number) =>
+      computeRunRewards({
+        outcome: 'victory',
+        shardsCollected: 0,
+        roomIndex: 7,
+        bossesDefeated,
+      }).bossBonus;
+
+    expect(count(-4)).toBe(0);
+    expect(count(1.9)).toBe(runEndConfig.bossBonus);
+    expect(count(99)).toBe(runStructure.biomesPerRun * runEndConfig.bossBonus);
+    expect(count(Number.NaN)).toBe(0);
   });
 
   it('pays less for dying on the boss than for winning', () => {

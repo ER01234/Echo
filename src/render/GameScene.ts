@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { startMusic } from '../audio/music';
+import type { MusicHandle } from '../audio/music';
 import { biomeDefinitions } from '../data/biomes';
 import type { BiomeId } from '../data/biomes';
 import { echoCombatConfig } from '../data/echo';
@@ -7,6 +9,7 @@ import { enemyDefinitions, enemyRing } from '../data/enemies';
 import { gameUi } from '../data/game-ui';
 import { hazardConfig } from '../data/hazards';
 import { shardDrop } from '../data/loot';
+import { biomeMusicTrack, musicTracks } from '../data/music';
 import { palette } from '../data/palette';
 import { playerConfig, playerLimits, playerStats } from '../data/player';
 import { SceneKey } from '../data/scenes';
@@ -34,6 +37,13 @@ import { createPlayer, isPlayerInvulnerable } from '../sim/player';
 import { applyPortalReward, rollPortals } from '../sim/portal';
 import { activateResonance } from '../sim/resonance';
 import { createRoom } from '../sim/room';
+import {
+  biomeIdForRoom,
+  biomeIndexForRoom,
+  clampBossesDefeated,
+  isRunComplete,
+  runStructure,
+} from '../sim/run';
 import { StatBlock } from '../sim/stat-block';
 import { dominantStatus } from '../sim/status';
 import { installSynergies } from '../sim/synergy';
@@ -105,8 +115,13 @@ interface GameSceneData {
   readonly hp?: number;
   readonly shards?: number;
   readonly roomIndex?: number;
-  /** Biome of this room. Defaults to the ruins; the run derives it in 4.1b. */
+  /**
+   * Dev override of the biome. A normal run derives it from `roomIndex`; the
+   * override exists so a single biome can be inspected without a full run.
+   */
   readonly biomeId?: BiomeId;
+  /** Bosses defeated earlier in this run, carried between rooms and biomes. */
+  readonly bossesDefeated?: number;
   /** Set by the elite portal; adds one extra elite to a wave room. */
   readonly eliteRoom?: boolean;
   /**
@@ -134,6 +149,8 @@ export class GameScene extends Phaser.Scene {
   private world!: World;
   private player!: PlayerState;
   private biomeId: BiomeId = 'ruins';
+  private bossesDefeated = 0;
+  private music: MusicHandle | null = null;
   private runEcho: EchoSnapshot | null = null;
   private metaNodes: readonly string[] = [];
   private runBonuses: MetaRunBonuses = metaRunBonuses([]);
@@ -172,8 +189,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(data: GameSceneData = {}): void {
+    const roomIndex = data.roomIndex ?? 0;
+
     this.world = new World({ seed: simConfig.defaultRunSeed });
-    this.biomeId = data.biomeId ?? 'ruins';
+    this.biomeId = data.biomeId ?? biomeIdForRoom(roomIndex);
+    this.bossesDefeated = clampBossesDefeated(data.bossesDefeated);
     this.runEcho = data.echo === undefined ? this.savedEcho() : data.echo;
     this.metaNodes = data.metaNodes ?? this.savedMetaNodes();
     this.runBonuses = metaRunBonuses(this.metaNodes);
@@ -205,7 +225,7 @@ export class GameScene extends Phaser.Scene {
     this.echoName = null;
     this.echoOrbitBlades = [];
     this.world.shardsCollected = data.shards ?? 0;
-    createRoom(this.world, data.roomIndex ?? 0, this.biomeId);
+    createRoom(this.world, roomIndex, this.biomeId);
 
     if (data.eliteRoom && this.world.room?.kind === 'wave') {
       const eliteId = biomeDefinitions[this.biomeId].eliteIds[0];
@@ -222,6 +242,8 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.music?.stop();
+      this.music = null;
       this.choice?.destroy();
       this.choice = null;
       this.portalChoice?.destroy();
@@ -261,7 +283,25 @@ export class GameScene extends Phaser.Scene {
     this.bindKeys();
     this.hud = new Hud(this);
     this.bossHud = new BossHud(this);
+    this.startMusic();
     this.debugOverlay = isDebugEnabled(window.location.search) ? new DebugOverlay(this) : null;
+  }
+
+  /**
+   * Start the procedural theme of the room.
+   *
+   * Boss arenas get their own track; wave rooms use the biome's. A missing or
+   * still-suspended AudioContext means silence, never an error: the boot screen
+   * resumes the context on the first gesture, and a browser that blocks audio
+   * must not break the game.
+   */
+  private startMusic(): void {
+    const sound = this.sound as Phaser.Sound.WebAudioSoundManager;
+    const context = sound.context ?? null;
+    const trackId = this.world.room?.kind === 'boss' ? 'boss' : biomeMusicTrack(this.biomeId);
+
+    this.music?.stop();
+    this.music = startMusic(context, musicTracks[trackId]);
   }
 
   override update(time: number, delta: number): void {
@@ -1125,6 +1165,7 @@ export class GameScene extends Phaser.Scene {
       roomIndex,
       eliteRoom,
       biomeId: this.biomeId,
+      bossesDefeated: this.bossesDefeated,
       echo: this.runEcho,
       metaNodes: this.metaNodes,
     });
@@ -1134,8 +1175,57 @@ export class GameScene extends Phaser.Scene {
     this.finish(gameUi.victoryTitle, gameUi.victoryHint, palette.heal, false);
   }
 
+  /**
+   * Resolve a boss victory.
+   *
+   * The first biome's boss opens the Staging Ground with the whole build, so the
+   * run continues into the next biome; the final boss ends the run. The boss
+   * counter is bumped first, which is what the reward screen pays for.
+   */
   private showBossVictory(): void {
-    this.endRun('victory');
+    const roomIndex = this.world.room?.roomIndex ?? 0;
+    const bossesDefeated = Math.min(runStructure.biomesPerRun, this.bossesDefeated + 1);
+
+    this.bossesDefeated = bossesDefeated;
+
+    if (isRunComplete(biomeIndexForRoom(roomIndex))) {
+      this.endRun('victory');
+      return;
+    }
+
+    this.toStaging(roomIndex);
+  }
+
+  /**
+   * Move to the safe room between biomes.
+   *
+   * The Staging Ground receives the live build by reference (`StatBlock`,
+   * `TagCounter`) plus ids for the snapshot, so the next biome starts exactly
+   * where this one stopped. The run ends only through `endRun`.
+   */
+  private toStaging(roomIndex: number): void {
+    const nextRoomIndex = roomIndex + 1;
+
+    this.phase = 'over';
+    this.bossHud.hide();
+    this.hud.hideTimer();
+    this.cameras.main.stopFollow();
+
+    this.scene.start(SceneKey.Staging, {
+      hp: this.player.entity.hp,
+      maxHp: this.player.entity.maxHp,
+      shards: this.world.shardsCollected,
+      weaponIds: this.player.weapons.map((weapon) => weapon.id),
+      upgradeIds: this.player.upgrades,
+      stats: this.player.stats,
+      tags: this.player.tags,
+      echo: this.runEcho,
+      metaNodes: this.metaNodes,
+      nextRoomIndex,
+      bossesDefeated: this.bossesDefeated,
+      clearedBiomeId: this.biomeId,
+      nextBiomeId: biomeIdForRoom(nextRoomIndex),
+    });
   }
 
   /**
@@ -1156,6 +1246,7 @@ export class GameScene extends Phaser.Scene {
       outcome,
       shards: this.world.shardsCollected,
       roomIndex: room?.roomIndex ?? 0,
+      bossesDefeated: this.bossesDefeated,
       weaponIds: this.player.weapons.map((weapon) => weapon.id),
       upgradeIds: this.player.upgrades,
       tags: this.player.tags.snapshot(),

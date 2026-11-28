@@ -27,8 +27,10 @@ export interface RunEndSceneData {
   readonly outcome?: RunOutcome;
   /** Shards picked up during the run. */
   readonly shards?: number;
-  /** Room the run ended in; the boss arena is the last index. */
+  /** Room the run ended in; the last room of the run is its final boss. */
   readonly roomIndex?: number;
+  /** Bosses defeated this run (0..2); paid in the reward panel. */
+  readonly bossesDefeated?: number;
   readonly weaponIds?: readonly WeaponId[];
   readonly upgradeIds?: readonly string[];
   readonly tags?: TagCounts;
@@ -73,6 +75,7 @@ export class RunEndScene extends Phaser.Scene {
   private runShards = 0;
   private hp = 100;
   private maxHp = 100;
+  private bossesDefeated = 0;
   private orbitMarkers: Phaser.GameObjects.Rectangle[] = [];
   private echoCenter = { x: 0, y: 0 };
   private advanceKeys: Phaser.Input.Keyboard.Key[] = [];
@@ -90,6 +93,7 @@ export class RunEndScene extends Phaser.Scene {
     this.runShards = data.shards ?? 0;
     this.hp = data.hp ?? 100;
     this.maxHp = data.maxHp ?? 100;
+    this.bossesDefeated = data.bossesDefeated ?? (data.outcome === 'victory' ? 1 : 0);
 
     const roomIndex = data.roomIndex ?? 0;
     const storage = createLocalStorageSaveStorage();
@@ -101,6 +105,7 @@ export class RunEndScene extends Phaser.Scene {
       outcome: this.outcome,
       shardsCollected: this.runShards,
       roomIndex,
+      bossesDefeated: this.bossesDefeated,
       shardMultiplier: bonuses.shardMultiplier,
       walletShards: save.meta.shards,
       guaranteeFirstNode: !hasOwnedNode(save),

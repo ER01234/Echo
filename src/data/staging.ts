@@ -1,14 +1,17 @@
 /**
  * Copy and tuning for the safe Staging Ground between biomes.
  *
- * Only one biome ships today, so the ground is the end-of-biome rest stop:
- * it heals for shards and then starts a new run. When biome 2 arrives it will
- * sit between the two without changing this screen's data shape.
+ * The ground appears after every biome boss. With two biomes it sits between
+ * them and offers a continuation into the next biome; after the final boss it
+ * is the end-of-run rest stop. All copy lives here, the scene only fills the
+ * templates.
  */
 export const stagingConfig = {
   title: 'СТОЯНКА',
-  subtitle: 'БИОМ 1 «РУИНЫ» ПРОЙДЕН',
-  bossDefeated: 'КАМЕННЫЙ СТРАЖ ПОВЕРЖЕН',
+  /** Filled with the cleared biome number and name. */
+  biomeClearedTemplate: 'БИОМ {index} «{name}» ПРОЙДЕН',
+  /** Filled with the defeated boss title. */
+  bossDefeatedTemplate: '{name} ПОВЕРЖЕН',
   /** Shards spent on the single rest. */
   healCost: 10,
   /** Restored fraction of max HP, rounded up. */
@@ -30,12 +33,19 @@ export const stagingConfig = {
   shardsCostLabel: 'ОСКОЛКОВ',
   weaponsLabel: 'ОРУЖИЕ',
   depthLabel: 'ГЛУБИНА',
-  depthValue: '3 КОМНАТЫ + БОСС',
+  /** Appended to the biome room count, e.g. "3 КОМНАТЫ + БОСС". */
+  depthRoomsSuffix: 'КОМНАТЫ + БОСС',
   restLabel: 'ОТДОХНУТЬ',
   restUsed: 'ОТДЫХ: ИСПОЛЬЗОВАН',
   restFull: 'HP ПОЛНОЕ',
   restNoShards: 'НЕ ХВАТАЕТ ОСКОЛКОВ',
+  /** Filled with the next biome number and name. */
+  continueHintTemplate: 'ПРОБЕЛ — В БИОМ {index} «{name}»',
+  continueHintFallback: 'ПРОБЕЛ — ДАЛЬШЕ',
+  /** Exit hint on the final stop. */
   newRunHint: 'R — В ХАБ',
+  /** Exit hint between biomes: leaving abandons the run. */
+  abandonHint: 'R — В ХАБ · БРОСИТЬ ЗАБЕГ',
   noWeapons: '—',
 } as const;
 

@@ -1,37 +1,97 @@
+import { biomeOrder } from '../data/biomes';
+import type { BiomeId } from '../data/biomes';
 import { roomConfig } from '../data/room';
 import { stagingConfig } from '../data/staging';
 
 /**
  * Shape of the current prototype run.
  *
- * docs/02 targets three biomes, but only biome 1 has content. Keeping the
- * count here makes the Staging Ground and run-complete checks explicit instead
- * of scattering `roomIndex === 3` through the scene code.
+ * docs/02 targets three biomes; the prototype ships two, and each biome is
+ * three wave rooms plus a boss arena. Keeping the numbers here makes the Staging
+ * Ground, the boss-victory branch and the reward depth explicit instead of
+ * scattering `roomIndex === 3` through the scene code.
+ *
+ * `bossRoomIndex` is a room's index **inside its biome**; the global run index
+ * is `biomeIndex * roomsPerBiome + bossRoomIndex`.
  */
 export const runStructure = {
   /** Wave rooms before the boss. */
   waveRoomsPerBiome: roomConfig.bossRoomIndex,
-  /** First index that is a boss arena. */
+  /** First room index inside a biome that is a boss arena. */
   bossRoomIndex: roomConfig.bossRoomIndex,
+  /** All rooms of one biome, boss arena included. */
+  roomsPerBiome: roomConfig.bossRoomIndex + 1,
   /** Biomes shipped in this prototype. */
-  biomesPerRun: 1,
+  biomesPerRun: 2,
+  /** Global room count of a full run. */
+  totalRooms: (roomConfig.bossRoomIndex + 1) * 2,
 } as const;
 
 export type RunStructure = typeof runStructure;
 
-/** True for the boss arena and anything beyond it (there is nothing beyond). */
+function assertRoomIndex(roomIndex: number): void {
+  if (!Number.isInteger(roomIndex) || roomIndex < 0) {
+    throw new Error(`Room index must be a non-negative integer, got ${roomIndex}`);
+  }
+}
+
+/**
+ * Biome a global room index belongs to.
+ *
+ * The result is clamped to the last biome, so a caller that overshoots the run
+ * gets the final biome instead of `undefined`.
+ */
+export function biomeIndexForRoom(roomIndex: number): number {
+  assertRoomIndex(roomIndex);
+
+  const index = Math.floor(roomIndex / runStructure.roomsPerBiome);
+
+  return Math.min(runStructure.biomesPerRun - 1, index);
+}
+
+/** Room index inside its own biome (0..roomsPerBiome-1). */
+export function roomIndexInBiome(roomIndex: number): number {
+  assertRoomIndex(roomIndex);
+
+  return roomIndex % runStructure.roomsPerBiome;
+}
+
+/** First global room index of a biome. */
+export function firstRoomOfBiome(biomeIndex: number): number {
+  if (!Number.isInteger(biomeIndex) || biomeIndex < 0) {
+    throw new Error(`Biome index must be a non-negative integer, got ${biomeIndex}`);
+  }
+
+  return biomeIndex * runStructure.roomsPerBiome;
+}
+
+/** Biome id of a global room index. */
+export function biomeIdForRoom(roomIndex: number): BiomeId {
+  return biomeOrder[biomeIndexForRoom(roomIndex)];
+}
+
+/** True for the boss arena of the current biome. */
 export function isBossRoom(roomIndex: number): boolean {
-  return roomIndex >= runStructure.bossRoomIndex;
+  return roomIndexInBiome(roomIndex) >= runStructure.bossRoomIndex;
 }
 
 /** True once the room index reaches the biome's boss arena. */
 export function isBiomeComplete(roomIndex: number): boolean {
-  return roomIndex >= runStructure.bossRoomIndex;
+  return isBossRoom(roomIndex);
 }
 
 /** True when the current biome is the last one in the prototype run. */
 export function isRunComplete(biomeIndex: number): boolean {
   return biomeIndex + 1 >= runStructure.biomesPerRun;
+}
+
+/** Clamp a carried boss counter into the valid range for the run. */
+export function clampBossesDefeated(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return 0;
+  }
+
+  return Math.min(runStructure.biomesPerRun, Math.max(0, Math.floor(value)));
 }
 
 /** Safe-room state carried between combat scenes. */

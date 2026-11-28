@@ -1,12 +1,24 @@
 import Phaser from 'phaser';
-import { stagingConfig } from '../data/staging';
+import { biomeDefinitions, biomeOrder } from '../data/biomes';
+import type { BiomeId } from '../data/biomes';
+import { enemyDefinitions } from '../data/enemies';
+import type { EchoSnapshot } from '../data/echo';
 import { palette } from '../data/palette';
 import { SceneKey } from '../data/scenes';
+import { stagingConfig } from '../data/staging';
 import { uiFont } from '../data/typography';
 import { weaponDefinitions } from '../data/weapons';
 import type { WeaponId } from '../data/weapons';
-import { createStagingState, restAtStaging, stagingHealAmount } from '../sim/run';
+import type { StatBlock } from '../sim/stat-block';
+import {
+  biomeIdForRoom,
+  createStagingState,
+  restAtStaging,
+  runStructure,
+  stagingHealAmount,
+} from '../sim/run';
 import type { StagingState } from '../sim/run';
+import type { TagCounter } from '../sim/tags';
 
 const TITLE_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
   fontFamily: uiFont.stack,
@@ -43,24 +55,51 @@ export interface StagingSceneData {
   readonly maxHp?: number;
   readonly shards?: number;
   readonly weaponIds?: readonly WeaponId[];
+  /** Live build carried into the next biome; absent on the final stop. */
+  readonly stats?: StatBlock;
+  readonly tags?: TagCounter;
+  readonly upgradeIds?: readonly string[];
+  readonly echo?: EchoSnapshot | null;
+  readonly metaNodes?: readonly string[];
+  /** First room of the next biome; absent when the run is over. */
+  readonly nextRoomIndex?: number;
+  readonly bossesDefeated?: number;
+  /** Biome just cleared, used by the heading. */
+  readonly clearedBiomeId?: BiomeId;
+  /** Biome ahead; derived from `nextRoomIndex` when omitted. */
+  readonly nextBiomeId?: BiomeId;
+}
+
+interface CarriedBuild {
+  readonly stats?: StatBlock;
+  readonly tags?: TagCounter;
+  readonly upgradeIds: readonly string[];
+  readonly echo?: EchoSnapshot | null;
+  readonly metaNodes?: readonly string[];
+  readonly bossesDefeated: number;
 }
 
 /**
  * Safe room between biomes.
  *
- * The prototype ships one biome, so this is also the end-of-biome summary:
- * it shows what the run earned, offers one paid rest and starts a fresh run.
- * Weapon ids ride along for the summary and can seed a later biome transition.
+ * It appears after every biome boss. With two biomes it sits between them and
+ * offers a paid rest plus a continuation into the next biome; after the final
+ * boss it is the end-of-run rest stop. Leaving with `R` always returns to the
+ * hub, which abandons an unfinished run.
  */
 export class StagingScene extends Phaser.Scene {
   private state!: StagingState;
   private weaponIds: readonly WeaponId[] = [];
+  private build: CarriedBuild = { upgradeIds: [], bossesDefeated: 0 };
+  private nextRoomIndex: number | null = null;
+  private nextBiomeId: BiomeId | null = null;
   private hpValue!: Phaser.GameObjects.Text;
   private shardsValue!: Phaser.GameObjects.Text;
   private restText!: Phaser.GameObjects.Text;
   private messageText!: Phaser.GameObjects.Text;
-  private restKey!: Phaser.Input.Keyboard.Key;
-  private restartKey!: Phaser.Input.Keyboard.Key;
+  private restKeys: Phaser.Input.Keyboard.Key[] = [];
+  private continueKeys: Phaser.Input.Keyboard.Key[] = [];
+  private exitKeys: Phaser.Input.Keyboard.Key[] = [];
   private messageTween: Phaser.Tweens.Tween | null = null;
 
   constructor() {
@@ -73,36 +112,94 @@ export class StagingScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(palette.bg);
     this.state = createStagingState(data.hp ?? 100, data.maxHp ?? 100, data.shards ?? 0);
     this.weaponIds = data.weaponIds ?? [];
+    this.build = {
+      stats: data.stats,
+      tags: data.tags,
+      upgradeIds: data.upgradeIds ?? [],
+      echo: data.echo,
+      metaNodes: data.metaNodes,
+      bossesDefeated: data.bossesDefeated ?? 0,
+    };
+    this.nextRoomIndex = data.nextRoomIndex ?? null;
+    this.nextBiomeId =
+      this.nextRoomIndex === null ? null : (data.nextBiomeId ?? biomeIdForRoom(this.nextRoomIndex));
+
+    const clearedBiomeId = data.clearedBiomeId ?? 'ruins';
 
     this.add.text(width / 2, 82, stagingConfig.title, TITLE_STYLE).setOrigin(0.5);
-
-    this.add.text(width / 2, 136, stagingConfig.subtitle, SUBTITLE_STYLE).setOrigin(0.5);
-
-    this.add.text(width / 2, 174, stagingConfig.bossDefeated, MUTED_STYLE).setOrigin(0.5);
+    this.add
+      .text(width / 2, 136, this.biomeClearedLabel(clearedBiomeId), SUBTITLE_STYLE)
+      .setOrigin(0.5);
+    this.add
+      .text(width / 2, 174, this.bossDefeatedLabel(clearedBiomeId), MUTED_STYLE)
+      .setOrigin(0.5);
 
     this.createCampfire(width / 2, stagingConfig.campfireY);
     this.createPanel(width / 2);
     this.createActions(width / 2);
     this.renderStats();
+    this.bindKeys();
+  }
 
+  override update(): void {
+    if (this.restKeys.some((key) => Phaser.Input.Keyboard.JustDown(key))) {
+      this.rest();
+    }
+
+    if (this.continueKeys.some((key) => Phaser.Input.Keyboard.JustDown(key))) {
+      this.continueRun();
+    }
+
+    if (this.exitKeys.some((key) => Phaser.Input.Keyboard.JustDown(key))) {
+      this.scene.start(SceneKey.Hub, {});
+    }
+  }
+
+  private bindKeys(): void {
     const keyboard = this.input.keyboard;
 
     if (keyboard === null) {
       throw new Error('StagingScene needs the keyboard input plugin');
     }
 
-    this.restKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ONE);
-    this.restartKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R);
+    const key = (code: number): Phaser.Input.Keyboard.Key => keyboard.addKey(code);
+
+    this.restKeys = [key(Phaser.Input.Keyboard.KeyCodes.ONE)];
+    this.exitKeys = [key(Phaser.Input.Keyboard.KeyCodes.R)];
+    this.continueKeys =
+      this.nextRoomIndex === null
+        ? []
+        : [key(Phaser.Input.Keyboard.KeyCodes.SPACE), key(Phaser.Input.Keyboard.KeyCodes.ENTER)];
   }
 
-  override update(): void {
-    if (Phaser.Input.Keyboard.JustDown(this.restKey)) {
-      this.rest();
+  private biomeClearedLabel(biomeId: BiomeId): string {
+    const biome = biomeDefinitions[biomeId];
+    const index = biomeOrder.indexOf(biomeId) + 1;
+
+    return replaceTokens(stagingConfig.biomeClearedTemplate, {
+      index: String(Math.max(1, index)),
+      name: biome.name,
+    });
+  }
+
+  private bossDefeatedLabel(biomeId: BiomeId): string {
+    const bossId = biomeDefinitions[biomeId].bossId;
+    const title = bossId === null ? null : (enemyDefinitions[bossId].boss?.title ?? null);
+
+    return title === null ? '' : replaceTokens(stagingConfig.bossDefeatedTemplate, { name: title });
+  }
+
+  private continueLabel(): string {
+    const biome = this.nextBiomeId === null ? null : biomeDefinitions[this.nextBiomeId];
+
+    if (biome === null) {
+      return stagingConfig.continueHintFallback;
     }
 
-    if (Phaser.Input.Keyboard.JustDown(this.restartKey)) {
-      this.scene.start(SceneKey.Hub, {});
-    }
+    return replaceTokens(stagingConfig.continueHintTemplate, {
+      index: String(biomeOrder.indexOf(biome.id) + 1),
+      name: biome.name,
+    });
   }
 
   private createCampfire(x: number, y: number): void {
@@ -192,7 +289,14 @@ export class StagingScene extends Phaser.Scene {
     this.shardsValue = this.add.text(valueX, top + 24 + rows, '', ROW_STYLE).setOrigin(1, 0);
 
     this.add.text(labelX, top + 24 + rows * 2, stagingConfig.depthLabel, MUTED_STYLE);
-    this.add.text(valueX, top + 24 + rows * 2, stagingConfig.depthValue, ROW_STYLE).setOrigin(1, 0);
+    this.add
+      .text(
+        valueX,
+        top + 24 + rows * 2,
+        `${runStructure.waveRoomsPerBiome} ${stagingConfig.depthRoomsSuffix}`,
+        ROW_STYLE,
+      )
+      .setOrigin(1, 0);
 
     this.add.text(labelX, top + 24 + rows * 3, stagingConfig.weaponsLabel, MUTED_STYLE);
     this.add
@@ -215,6 +319,12 @@ export class StagingScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setVisible(false);
 
+    if (this.nextRoomIndex !== null) {
+      this.add.text(centerX, 626, this.continueLabel(), KEY_STYLE).setOrigin(0.5);
+      this.add.text(centerX, 662, stagingConfig.abandonHint, MUTED_STYLE).setOrigin(0.5);
+      return;
+    }
+
     this.add.text(centerX, 626, stagingConfig.newRunHint, MUTED_STYLE).setOrigin(0.5);
   }
 
@@ -229,6 +339,31 @@ export class StagingScene extends Phaser.Scene {
     this.state = next;
     this.renderStats();
     this.flashMessage(`ОТДЫХ: +${Math.ceil(next.hp - before.hp)} HP`);
+  }
+
+  /**
+   * Carry the build, HP and shards into the next biome.
+   *
+   * The rest may have changed HP and shards, so the current safe-room state is
+   * what travels, not the values the scene received.
+   */
+  private continueRun(): void {
+    if (this.nextRoomIndex === null) {
+      return;
+    }
+
+    this.scene.start(SceneKey.Game, {
+      stats: this.build.stats,
+      tags: this.build.tags,
+      weaponIds: this.weaponIds,
+      upgradeIds: this.build.upgradeIds,
+      hp: this.state.hp,
+      shards: this.state.shards,
+      roomIndex: this.nextRoomIndex,
+      bossesDefeated: this.build.bossesDefeated,
+      echo: this.build.echo,
+      metaNodes: this.build.metaNodes,
+    });
   }
 
   private renderStats(): void {
@@ -281,4 +416,9 @@ export class StagingScene extends Phaser.Scene {
       onComplete: () => this.messageText.setVisible(false),
     });
   }
+}
+
+/** Fill `{token}` slots in a copy template. */
+function replaceTokens(template: string, tokens: Readonly<Record<string, string>>): string {
+  return template.replace(/\{(\w+)\}/g, (match, token: string) => tokens[token] ?? match);
 }
