@@ -59,6 +59,21 @@ function bossRoom() {
   return { world, player, room, boss };
 }
 
+function mireBossRoom() {
+  const world = makeWorld();
+  const player = makePlayer(world);
+  const room = createRoom(world, roomConfig.bossRoomIndex, 'mires');
+  const boss = world.boss;
+
+  if (boss === null) {
+    throw new Error('expected a boss');
+  }
+
+  player.invulnerableFor = 9999;
+
+  return { world, player, room, boss };
+}
+
 describe('Stone Guardian data', () => {
   it('has a boss role, a phase script and three phases', () => {
     const guardian = enemyDefinitions.stoneGuardian;
@@ -199,6 +214,92 @@ describe('boss attacks', () => {
     expect(world.enemies.filter((enemy) => enemy.kind === 'crawler')).toHaveLength(2);
     expect(world.enemies.filter((enemy) => enemy.kind === 'archer')).toHaveLength(1);
     expect(world.enemies.length).toBe(4);
+  });
+});
+
+describe('Mother of Mires', () => {
+  it('has a three-phase script with venom, eggs and a toxic slam', () => {
+    const mother = enemyDefinitions.mireMother;
+
+    expect(mother.role).toBe('boss');
+    expect(mother.boss?.title).toBe('МАТЬ ТОПЕЙ');
+    expect(mother.boss?.phases.map((phase) => phase.threshold)).toEqual([1, 0.66, 0.33]);
+    expect(mother.boss?.phases[0].actions).toEqual(['slam']);
+    expect(mother.boss?.phases[1].actions).toContain('volley');
+    expect(mother.boss?.phases[2].actions).toContain('summon');
+    expect(mother.boss?.phases[0].slam.hazard?.color).toBe('poison');
+    expect(mother.boss?.phases[0].slam.color).toBe('poison');
+  });
+
+  it('spawns in the mire boss room and wins by dying', () => {
+    const { world, room, boss } = mireBossRoom();
+
+    expect(room.biomeId).toBe('mires');
+    expect(room.bossId).toBe('mireMother');
+    expect(boss.enemy.kind).toBe('mireMother');
+
+    damageEnemy(world, boss.enemy.entity, 10_000);
+    world.step();
+
+    expect(room.status).toBe('won');
+  });
+
+  it('leaves a poison pool after the slam', () => {
+    const { world, player, boss } = mireBossRoom();
+
+    player.entity.x = boss.enemy.entity.x;
+    player.entity.y = boss.enemy.entity.y + 160;
+    boss.actionCooldownFor = 0;
+    world.step();
+
+    expect(boss.action).toBe('slam');
+
+    advanceUntil(world, () => world.hazards.length > 0);
+
+    const hazard = world.hazards[0];
+
+    expect(hazard?.color).toBe('poison');
+    expect(hazard?.radius).toBe(enemyDefinitions.mireMother.boss?.phases[0].slam.hazard?.radius);
+    expect(world.effects.some((effect) => effect.color === 'poison')).toBe(true);
+  });
+
+  it('fires a poison ring in phase two', () => {
+    const { world, boss } = mireBossRoom();
+
+    boss.enemy.entity.hp = 300;
+    world.step();
+    boss.actionCooldownFor = 0;
+    boss.actionIndex = 0;
+    world.step();
+
+    expect(boss.phase).toBe(2);
+    expect(boss.action).toBe('volley');
+
+    advanceUntil(world, () => world.enemyProjectiles.length >= 10);
+
+    expect(world.enemyProjectiles).toHaveLength(10);
+    expect(world.enemyProjectiles.every((projectile) => projectile.color === 'poison')).toBe(true);
+  });
+
+  it('summons eggs that hatch into gnats in phase three', () => {
+    const { world, boss } = mireBossRoom();
+
+    boss.enemy.entity.hp = 100;
+    world.step();
+    boss.actionCooldownFor = 0;
+    boss.actionIndex = 0;
+    world.step();
+
+    expect(boss.phase).toBe(3);
+    expect(boss.action).toBe('summon');
+
+    advanceUntil(world, () => world.enemies.some((enemy) => enemy.kind === 'spawnEgg'));
+
+    expect(world.enemies.filter((enemy) => enemy.kind === 'spawnEgg')).toHaveLength(3);
+
+    advanceUntil(world, () => world.enemies.some((enemy) => enemy.kind === 'gnatSwarm'));
+
+    expect(world.enemies.filter((enemy) => enemy.kind === 'gnatSwarm').length).toBeGreaterThan(0);
   });
 });
 

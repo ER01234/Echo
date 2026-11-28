@@ -1,3 +1,4 @@
+import type { HazardSpec } from './hazards';
 import type { PaletteColor } from './palette';
 
 /**
@@ -23,7 +24,16 @@ export type EnemyId =
   | 'bomber'
   | 'ghost'
   | 'ruinWarden'
-  | 'stoneGuardian';
+  | 'stoneGuardian'
+  | 'mireSlug'
+  | 'spitter'
+  | 'mireFrog'
+  | 'gnatSwarm'
+  | 'rotter'
+  | 'mireRoot'
+  | 'bogElder'
+  | 'spawnEgg'
+  | 'mireMother';
 
 /**
  * One telegraphed attack. Every attack has a wind-up during which the enemy
@@ -80,6 +90,18 @@ export type EnemyAttack =
       readonly cooldown: number;
       readonly radius: number;
       readonly damage: number;
+    }
+  | {
+      /**
+       * A stationary egg that hatches into fresh enemies after the telegraph.
+       * The egg does not need the player nearby: its wind-up starts on spawn,
+       * so the player can either kill it or prepare for the brood.
+       */
+      readonly kind: 'hatch';
+      readonly telegraph: number;
+      /** Enemy that climbs out of the egg. */
+      readonly spawn: EnemyId;
+      readonly count: number;
     };
 
 export type EnemyAttackKind = EnemyAttack['kind'];
@@ -101,6 +123,10 @@ export interface BossSlamSpec {
   /** Damage radius, pixels. */
   readonly radius: number;
   readonly damage: number;
+  /** Palette key for the blast and its warning; `danger` when omitted. */
+  readonly color?: PaletteColor;
+  /** Toxic pool left at the impact point, if the slam is coated in venom. */
+  readonly hazard?: HazardSpec;
 }
 
 export interface BossVolleySpec {
@@ -112,6 +138,8 @@ export interface BossVolleySpec {
   readonly lifetime: number;
   /** Warning time before the ring leaves, seconds. */
   readonly telegraph: number;
+  /** Palette key for the projectiles; `danger` when omitted. */
+  readonly color?: PaletteColor;
 }
 
 export interface BossSummonSpec {
@@ -146,12 +174,13 @@ export interface BossDefinition {
 }
 
 /**
- * Enemy definitions for biome 1 (docs/02-game-design.md, section 9).
+ * Enemy definitions for biomes 1 and 2 (docs/02-game-design.md, section 9).
  *
  * `preferredRange` turns a chaser into a skirmisher: the enemy approaches to
  * this distance, backs off when the player is closer and strafes in between.
  * `shieldReduction` reduces damage that arrives from the enemy's facing
  * hemisphere (0..1); area damage and damage-over-time ignore the shield.
+ * `deathHazard` leaves a damaging pool where the enemy died.
  */
 export interface EnemyDefinition {
   readonly id: string;
@@ -170,6 +199,8 @@ export interface EnemyDefinition {
   readonly shieldReduction?: number;
   /** Telegraphed attack; omitted for pure contact enemies. */
   readonly attack?: EnemyAttack;
+  /** Damaging pool left on death, if the corpse is toxic. */
+  readonly deathHazard?: HazardSpec;
   /** Three-phase boss script; required when `role` is `boss`. */
   readonly boss?: BossDefinition;
 }
@@ -356,6 +387,255 @@ export const enemyDefinitions = {
               { kind: 'crawler', count: 2 },
               { kind: 'archer', count: 1 },
             ],
+          },
+        },
+      ],
+    },
+  },
+  /**
+   * Biome 2 "Mires" (docs/02-game-design.md, section 9).
+   *
+   * The swamp kit trades the ruins' armour and speed for attrition: slow body
+   * blockers, a poison spitter, a leaping frog, a fast swarm, a walking bomb
+   * that leaves a toxic pool and a stationary root turret. The elite and the
+   * boss add the first hazards that damage the player over time.
+   */
+  mireSlug: {
+    id: 'mireSlug',
+    name: 'Слизень',
+    role: 'normal',
+    hp: 30,
+    speed: 52,
+    radius: 15,
+    contactDamage: 6,
+    color: 'poison',
+  },
+  spitter: {
+    id: 'spitter',
+    name: 'Плевок',
+    role: 'normal',
+    hp: 16,
+    speed: 62,
+    radius: 11,
+    contactDamage: 3,
+    color: 'slow',
+    preferredRange: 300,
+    attack: {
+      kind: 'projectile',
+      range: 520,
+      telegraph: 0.6,
+      cooldown: 2.4,
+      speed: 240,
+      radius: 5,
+      damage: 6,
+      lifetime: 3,
+    },
+  },
+  mireFrog: {
+    id: 'mireFrog',
+    name: 'Жаба',
+    role: 'normal',
+    hp: 22,
+    speed: 80,
+    radius: 13,
+    contactDamage: 5,
+    color: 'shard',
+    attack: {
+      kind: 'charge',
+      range: 300,
+      telegraph: 0.55,
+      cooldown: 2.8,
+      speed: 520,
+      duration: 0.3,
+    },
+  },
+  gnatSwarm: {
+    id: 'gnatSwarm',
+    name: 'Комар-рой',
+    role: 'normal',
+    hp: 4,
+    speed: 175,
+    radius: 7,
+    contactDamage: 2,
+    color: 'muted',
+  },
+  rotter: {
+    id: 'rotter',
+    name: 'Гнилой',
+    role: 'normal',
+    hp: 24,
+    speed: 70,
+    radius: 14,
+    contactDamage: 4,
+    color: 'danger',
+    attack: {
+      kind: 'explode',
+      range: 90,
+      telegraph: 1.1,
+      radius: 120,
+      damage: 14,
+    },
+    deathHazard: {
+      radius: 90,
+      duration: 5,
+      tickInterval: 1,
+      damage: 4,
+      color: 'poison',
+    },
+  },
+  mireRoot: {
+    id: 'mireRoot',
+    name: 'Корень',
+    role: 'normal',
+    hp: 44,
+    speed: 0,
+    radius: 18,
+    contactDamage: 6,
+    color: 'steel',
+    attack: {
+      kind: 'projectile',
+      range: 640,
+      telegraph: 0.9,
+      cooldown: 3,
+      speed: 200,
+      radius: 6,
+      damage: 8,
+      lifetime: 3.5,
+    },
+  },
+  bogElder: {
+    id: 'bogElder',
+    name: 'Топяной патриарх',
+    role: 'elite',
+    hp: 110,
+    speed: 40,
+    radius: 24,
+    contactDamage: 9,
+    color: 'resonance',
+    attack: {
+      kind: 'slam',
+      range: 200,
+      telegraph: 0.85,
+      cooldown: 3.4,
+      radius: 150,
+      damage: 16,
+    },
+    deathHazard: {
+      radius: 110,
+      duration: 6,
+      tickInterval: 1,
+      damage: 4,
+      color: 'poison',
+    },
+  },
+  spawnEgg: {
+    id: 'spawnEgg',
+    name: 'Икра',
+    role: 'normal',
+    hp: 10,
+    speed: 0,
+    radius: 9,
+    contactDamage: 0,
+    color: 'heal',
+    attack: {
+      kind: 'hatch',
+      telegraph: 2.6,
+      spawn: 'gnatSwarm',
+      count: 3,
+    },
+  },
+  mireMother: {
+    id: 'mireMother',
+    name: 'Мать топей',
+    role: 'boss',
+    hp: 700,
+    speed: 36,
+    radius: 38,
+    contactDamage: 12,
+    color: 'poison',
+    boss: {
+      title: 'МАТЬ ТОПЕЙ',
+      phases: [
+        {
+          threshold: 1,
+          speed: 40,
+          actionInterval: 2.9,
+          actions: ['slam'],
+          slam: {
+            range: 250,
+            telegraph: 0.85,
+            radius: 180,
+            damage: 16,
+            color: 'poison',
+            hazard: {
+              radius: 150,
+              duration: 6,
+              tickInterval: 1,
+              damage: 4,
+              color: 'poison',
+            },
+          },
+        },
+        {
+          threshold: 0.66,
+          speed: 34,
+          actionInterval: 2.4,
+          actions: ['volley', 'slam'],
+          slam: {
+            range: 250,
+            telegraph: 0.8,
+            radius: 180,
+            damage: 16,
+            color: 'poison',
+            hazard: {
+              radius: 150,
+              duration: 6,
+              tickInterval: 1,
+              damage: 4,
+              color: 'poison',
+            },
+          },
+          volley: {
+            count: 10,
+            speed: 175,
+            radius: 6,
+            damage: 7,
+            lifetime: 4,
+            telegraph: 0.75,
+            color: 'poison',
+          },
+        },
+        {
+          threshold: 0.33,
+          speed: 50,
+          actionInterval: 2,
+          actions: ['summon', 'volley', 'slam'],
+          slam: {
+            range: 250,
+            telegraph: 0.7,
+            radius: 190,
+            damage: 18,
+            color: 'poison',
+            hazard: {
+              radius: 160,
+              duration: 6,
+              tickInterval: 1,
+              damage: 5,
+              color: 'poison',
+            },
+          },
+          volley: {
+            count: 14,
+            speed: 210,
+            radius: 6,
+            damage: 8,
+            lifetime: 4,
+            telegraph: 0.65,
+            color: 'poison',
+          },
+          summon: {
+            telegraph: 1,
+            summons: [{ kind: 'spawnEgg', count: 3 }],
           },
         },
       ],

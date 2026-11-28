@@ -13,6 +13,8 @@ import { updateEnemyProjectiles } from './enemy-projectile';
 import type { Entity, SpawnableKind } from './entity';
 import { Team } from './entity';
 import { SpatialGrid } from './grid';
+import type { HazardState } from './hazard';
+import { updateHazards } from './hazard';
 import type { InputState } from './input';
 import { noInput } from './input';
 import type { PuddleState } from './puddle';
@@ -142,6 +144,9 @@ export class World {
 
   /** Poison puddles left by the Thorns weapon. */
   readonly puddles: PuddleState[] = [];
+
+  /** Damaging pools left by enemy deaths and boss attacks. */
+  readonly hazards: HazardState[] = [];
 
   /** Friendly spirits spawned by the Summon weapon. */
   readonly summons: SummonState[] = [];
@@ -314,6 +319,7 @@ export class World {
     updateProjectiles(this);
     updateEnemyProjectiles(this);
     updateEnemyContacts(this);
+    updateHazards(this);
     updateEffects(this);
   }
 

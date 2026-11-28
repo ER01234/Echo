@@ -116,6 +116,12 @@ const testBiome: BiomeDefinition = {
   enemyIds: ['crawler'],
   eliteIds: [],
   bossId: null,
+  arena: {
+    floor: 'bg',
+    grid: 'line',
+    accent: 'steel',
+    pattern: 'stone',
+  },
 };
 
 function brokenBiome(overrides: Partial<Record<keyof BiomeDefinition, unknown>>): BiomeDefinition {

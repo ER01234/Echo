@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { biomeDefinitions } from '../../src/data/biomes';
 import { playerStats } from '../../src/data/player';
 import { roomConfig } from '../../src/data/room';
 import { simConfig } from '../../src/data/sim';
@@ -83,6 +84,56 @@ describe('generateWave', () => {
   it('rejects an invalid room index', () => {
     expect(() => generateWave(-1, 42)).toThrow(/room index/i);
     expect(() => generateWave(1.5, 42)).toThrow(/room index/i);
+  });
+});
+
+describe('biome rooms', () => {
+  it('builds a wave room from the requested biome', () => {
+    const world = makeWorld();
+    const room = createRoom(world, 0, 'mires');
+    const kinds = new Set(
+      room.plan.spawns.flatMap((wave) => wave.groups.map((group) => group.kind)),
+    );
+
+    expect(room.biomeId).toBe('mires');
+
+    const allowed = [...biomeDefinitions.mires.enemyIds, ...biomeDefinitions.mires.eliteIds];
+
+    for (const kind of kinds) {
+      expect(allowed).toContain(kind);
+    }
+
+    expect(kinds.has('mireSlug')).toBe(true);
+    expect(kinds.has('bogElder')).toBe(true);
+  });
+
+  it('keeps the ruins as the default biome', () => {
+    const world = makeWorld();
+    const room = createRoom(world, 0);
+
+    expect(room.biomeId).toBe('ruins');
+    expect(room.kind).toBe('wave');
+  });
+
+  it('spawns the boss that belongs to the biome', () => {
+    const world = makeWorld();
+    const room = createRoom(world, roomConfig.bossRoomIndex, 'mires');
+
+    expect(room.kind).toBe('boss');
+    expect(room.biomeId).toBe('mires');
+    expect(room.bossId).toBe('mireMother');
+    expect(world.boss?.enemy.kind).toBe('mireMother');
+  });
+
+  it('rejects an unknown biome instead of falling back silently', () => {
+    const world = makeWorld();
+
+    expect(() => createRoom(world, 0, 'void' as 'mires')).toThrow(/unknown biome/i);
+  });
+
+  it('derives the same plan for the same biome seed and room', () => {
+    expect(generateWave(1, 77, 'mires')).toEqual(generateWave(1, 77, 'mires'));
+    expect(generateWave(1, 77, 'mires')).not.toEqual(generateWave(1, 77, 'ruins'));
   });
 });
 

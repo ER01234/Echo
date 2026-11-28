@@ -1,7 +1,8 @@
-import { biomeDefinitions } from './biomes';
+import { biomeDefinitions, isArenaPattern } from './biomes';
 import type { BiomeDefinition } from './biomes';
 import { enemyDefinitions, isBossAction, isEnemyRole } from './enemies';
 import type { BossDefinition, EnemyDefinition } from './enemies';
+import type { HazardSpec } from './hazards';
 import { palette } from './palette';
 import { isRarity } from './rarity';
 import { integerStats, statKeys } from './stats';
@@ -80,6 +81,12 @@ function isModifierKind(value: unknown): value is StatModifierKind {
 function checkText(issues: ContentIssue[], path: string, value: unknown): void {
   if (typeof value !== 'string' || value.trim() === '') {
     issues.push({ path, message: 'must be a non-empty string' });
+  }
+}
+
+function checkPaletteColor(issues: ContentIssue[], path: string, value: unknown): void {
+  if (typeof value !== 'string' || !(value in palette)) {
+    issues.push({ path, message: `unknown palette colour ${String(value)}` });
   }
 }
 
@@ -415,6 +422,29 @@ function checkPuddle(issues: ContentIssue[], path: string, spec: PuddleSpec): vo
   }
 }
 
+/**
+ * Check a damaging floor zone (enemy death pools and boss slam hazards).
+ *
+ * `tickInterval` is validated as positive because a zero interval would make
+ * the hazard drain the player in a single frame.
+ */
+function checkHazard(issues: ContentIssue[], path: string, hazard: HazardSpec): void {
+  checkNumber(issues, `${path}.radius`, hazard.radius, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.duration`, hazard.duration, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.tickInterval`, hazard.tickInterval, {
+    min: 0,
+    exclusiveMin: true,
+  });
+  checkNumber(issues, `${path}.damage`, hazard.damage, { min: 0 });
+
+  if (typeof hazard.color !== 'string' || !(hazard.color in palette)) {
+    issues.push({
+      path: `${path}.color`,
+      message: `unknown palette colour ${String(hazard.color)}`,
+    });
+  }
+}
+
 function checkOrbit(issues: ContentIssue[], path: string, spec: OrbitSpec): void {
   checkNumber(issues, `${path}.count`, spec.count, { min: 1, integer: true });
   checkNumber(issues, `${path}.radius`, spec.radius, { min: 0, exclusiveMin: true });
@@ -521,6 +551,7 @@ function checkAttack(
   issues: ContentIssue[],
   path: string,
   attack: EnemyDefinition['attack'],
+  enemies: Readonly<Record<string, EnemyDefinition>>,
 ): void {
   if (attack === undefined) {
     return;
@@ -561,6 +592,19 @@ function checkAttack(
       checkNumber(issues, `${path}.cooldown`, attack.cooldown, { min: 0 });
       checkNumber(issues, `${path}.radius`, attack.radius, { min: 0, exclusiveMin: true });
       checkNumber(issues, `${path}.damage`, attack.damage, { min: 0 });
+      break;
+    case 'hatch':
+      checkNumber(issues, `${path}.telegraph`, attack.telegraph, { min: 0, exclusiveMin: true });
+      checkNumber(issues, `${path}.count`, attack.count, { min: 1, integer: true });
+
+      if (typeof attack.spawn !== 'string' || enemies[attack.spawn] === undefined) {
+        issues.push({
+          path: `${path}.spawn`,
+          message: `unknown enemy "${String(attack.spawn)}"`,
+        });
+      } else if (enemies[attack.spawn].role === 'boss') {
+        issues.push({ path: `${path}.spawn`, message: 'an egg must not hatch a boss' });
+      }
       break;
   }
 }
@@ -670,6 +714,14 @@ function checkBoss(
     });
     checkNumber(issues, `${itemPath}.slam.damage`, phaseDefinition.slam.damage, { min: 0 });
 
+    if (phaseDefinition.slam.color !== undefined) {
+      checkPaletteColor(issues, `${itemPath}.slam.color`, phaseDefinition.slam.color);
+    }
+
+    if (phaseDefinition.slam.hazard !== undefined) {
+      checkHazard(issues, `${itemPath}.slam.hazard`, phaseDefinition.slam.hazard);
+    }
+
     if (phaseDefinition.volley !== undefined) {
       checkNumber(issues, `${itemPath}.volley.count`, phaseDefinition.volley.count, {
         min: 1,
@@ -692,6 +744,10 @@ function checkBoss(
         min: 0,
         exclusiveMin: true,
       });
+
+      if (phaseDefinition.volley.color !== undefined) {
+        checkPaletteColor(issues, `${itemPath}.volley.color`, phaseDefinition.volley.color);
+      }
     }
 
     if (phaseDefinition.summon !== undefined) {
@@ -776,7 +832,11 @@ function checkEnemy(
     checkNumber(issues, `${path}.preferredRange`, enemy.preferredRange, { min: 0 });
   }
 
-  checkAttack(issues, `${path}.attack`, enemy.attack);
+  checkAttack(issues, `${path}.attack`, enemy.attack, enemies);
+
+  if (enemy.deathHazard !== undefined) {
+    checkHazard(issues, `${path}.deathHazard`, enemy.deathHazard);
+  }
 
   if (enemy.role === 'boss' && enemy.boss === undefined) {
     issues.push({ path: `${path}.boss`, message: 'is required for the boss role' });
@@ -799,6 +859,23 @@ function checkBiome(
 ): void {
   checkText(issues, `${path}.name`, biome.name);
   checkText(issues, `${path}.theme`, biome.theme);
+
+  const arena = biome.arena;
+
+  if (arena === null || typeof arena !== 'object') {
+    issues.push({ path: `${path}.arena`, message: 'must be an arena style object' });
+  } else {
+    checkPaletteColor(issues, `${path}.arena.floor`, arena.floor);
+    checkPaletteColor(issues, `${path}.arena.grid`, arena.grid);
+    checkPaletteColor(issues, `${path}.arena.accent`, arena.accent);
+
+    if (!isArenaPattern(arena.pattern)) {
+      issues.push({
+        path: `${path}.arena.pattern`,
+        message: `unknown arena pattern ${String(arena.pattern)}`,
+      });
+    }
+  }
 
   if (!Array.isArray(biome.enemyIds)) {
     issues.push({ path: `${path}.enemyIds`, message: 'must be an array of enemy ids' });

@@ -5,6 +5,7 @@ import { spawnEffect } from './effects';
 import type { EnemyState } from './enemy';
 import { spawnEnemy } from './enemy';
 import { spawnEnemyProjectile } from './enemy-projectile';
+import { spawnHazard } from './hazard';
 import { damagePlayer } from './player';
 import type { World } from './world';
 
@@ -168,17 +169,22 @@ function resolveAction(world: World, boss: BossState): void {
       const dx = player.entity.x - entity.x;
       const dy = player.entity.y - entity.y;
       const reach = phase.slam.radius + player.entity.radius;
+      const color = phase.slam.color ?? 'danger';
 
       spawnEffect(world, {
         x: entity.x,
         y: entity.y,
         radius: phase.slam.radius,
-        color: 'danger',
+        color,
         duration: 0.4,
       });
 
       if (dx * dx + dy * dy <= reach * reach) {
         damagePlayer(player, phase.slam.damage);
+      }
+
+      if (phase.slam.hazard !== undefined) {
+        spawnHazard(world, entity.x, entity.y, phase.slam.hazard);
       }
       break;
     }
@@ -191,6 +197,7 @@ function resolveAction(world: World, boss: BossState): void {
 
       const offset = world.rng.range(0, TWO_PI);
       const spawnRadius = entity.radius + 10;
+      const color = volley.color ?? 'danger';
 
       for (let index = 0; index < volley.count; index += 1) {
         const angle = offset + (TWO_PI * index) / volley.count;
@@ -204,7 +211,7 @@ function resolveAction(world: World, boss: BossState): void {
           radius: volley.radius,
           damage: volley.damage,
           lifetime: volley.lifetime,
-          color: 'danger',
+          color,
         });
       }
 
@@ -212,7 +219,7 @@ function resolveAction(world: World, boss: BossState): void {
         x: entity.x,
         y: entity.y,
         radius: entity.radius + 20,
-        color: 'danger',
+        color,
         duration: 0.35,
       });
       break;

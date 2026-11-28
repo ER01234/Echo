@@ -1,3 +1,4 @@
+import type { BiomeId } from './biomes';
 import type { EnemyId } from './enemies';
 
 /**
@@ -92,3 +93,65 @@ export const waveRecipes: readonly (readonly WaveRecipeEntry[])[] = [
     { kind: 'ghost', share: 0.2 },
   ],
 ];
+
+/**
+ * Biome 2 "Mires" recipe.
+ *
+ * The swap is deliberate: bodies that block instead of dodge, a poison spitter
+ * that punishes standing still, a leaping frog, the fast gnat swarm, the
+ * exploding Rotter and finally the stationary Root turret. The elite joins the
+ * same wave as in the ruins, so both biomes share one pacing contract.
+ */
+export const mireWaveRecipes: readonly (readonly WaveRecipeEntry[])[] = [
+  [{ kind: 'mireSlug', share: 1 }],
+  [
+    { kind: 'mireSlug', share: 0.6 },
+    { kind: 'gnatSwarm', share: 0.4 },
+  ],
+  [
+    { kind: 'mireSlug', share: 0.5 },
+    { kind: 'gnatSwarm', share: 0.25 },
+    { kind: 'spitter', share: 0.25 },
+  ],
+  [
+    { kind: 'mireSlug', share: 0.35 },
+    { kind: 'gnatSwarm', share: 0.2 },
+    { kind: 'spitter', share: 0.2 },
+    { kind: 'rotter', share: 0.25 },
+  ],
+  [
+    { kind: 'mireSlug', share: 0.25 },
+    { kind: 'gnatSwarm', share: 0.2 },
+    { kind: 'spitter', share: 0.2 },
+    { kind: 'mireFrog', share: 0.35 },
+  ],
+  [
+    { kind: 'mireSlug', share: 0.2 },
+    { kind: 'gnatSwarm', share: 0.2 },
+    { kind: 'rotter', share: 0.2 },
+    { kind: 'mireFrog', share: 0.2 },
+    { kind: 'mireRoot', share: 0.2 },
+  ],
+  [
+    { kind: 'gnatSwarm', share: 0.2 },
+    { kind: 'spitter', share: 0.2 },
+    { kind: 'rotter', share: 0.2 },
+    { kind: 'mireFrog', share: 0.2 },
+    { kind: 'mireRoot', share: 0.2 },
+  ],
+  [
+    { kind: 'mireSlug', share: 0.15 },
+    { kind: 'gnatSwarm', share: 0.15 },
+    { kind: 'spitter', share: 0.2 },
+    { kind: 'rotter', share: 0.2 },
+    { kind: 'mireFrog', share: 0.15 },
+    { kind: 'mireRoot', share: 0.15 },
+  ],
+];
+
+/** Wave table of every shipped biome, keyed by the biome id. */
+export const biomeWaveRecipes: Readonly<Record<BiomeId, readonly (readonly WaveRecipeEntry[])[]>> =
+  {
+    ruins: waveRecipes,
+    mires: mireWaveRecipes,
+  };

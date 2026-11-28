@@ -1,7 +1,7 @@
-import type { BiomeDefinition, BiomeId } from '../data/biomes';
+import type { BiomeId } from '../data/biomes';
 import { biomeDefinitions } from '../data/biomes';
 import type { EnemyId } from '../data/enemies';
-import { roomConfig, waveRecipes } from '../data/room';
+import { biomeWaveRecipes, roomConfig } from '../data/room';
 import { spawnBoss } from './boss';
 import { spawnEnemyRing } from './enemy';
 import { Rng } from './rng';
@@ -34,6 +34,8 @@ export type RoomStatus = 'active' | 'won' | 'lost';
 export interface RoomState {
   readonly roomIndex: number;
   readonly kind: RoomKind;
+  /** Biome that owns this room; drives the wave table and the arena floor. */
+  readonly biomeId: BiomeId;
   readonly plan: WavePlan;
   /** Boss reference for a boss room; null in wave rooms. */
   readonly bossId: EnemyId | null;
@@ -61,8 +63,10 @@ export function waveCount(wave: WaveSpawn): number {
  * the split is deterministic and never loses or invents an enemy. Kinds that
  * round down to zero are omitted, which keeps early waves readable.
  */
-function distributeGroups(count: number, waveIndex: number, biome: BiomeDefinition): EnemyGroup[] {
-  const recipe = waveRecipes[Math.min(waveIndex, waveRecipes.length - 1)];
+function distributeGroups(count: number, waveIndex: number, biomeId: BiomeId): EnemyGroup[] {
+  const recipes = biomeWaveRecipes[biomeId];
+  const biome = biomeDefinitions[biomeId];
+  const recipe = recipes[Math.min(waveIndex, recipes.length - 1)];
   const totalShare = recipe.reduce((total, entry) => total + entry.share, 0);
   const groups: EnemyGroup[] = [];
   let remaining = count;
@@ -135,7 +139,7 @@ export function generateWave(
 
     spawns.push({
       at,
-      groups: distributeGroups(Math.max(0, jitteredCount), index, biome),
+      groups: distributeGroups(Math.max(0, jitteredCount), index, biomeId),
     });
   }
 
@@ -155,18 +159,31 @@ function generateBossPlan(): WavePlan {
   };
 }
 
-/** Attach a freshly generated room to the world. */
-export function createRoom(world: World, roomIndex = 0): RoomState {
+/**
+ * Attach a freshly generated room to the world.
+ *
+ * `biomeId` chooses the wave table, the elite and the boss; the run structure
+ * (task 4.1b) will derive it from the room index, while tests and the `?biome`
+ * dev shortcut pass it directly.
+ */
+export function createRoom(world: World, roomIndex = 0, biomeId: BiomeId = 'ruins'): RoomState {
   if (world.room !== null) {
     throw new Error('World already has a room');
   }
 
+  const biome = biomeDefinitions[biomeId];
+
+  if (biome === undefined) {
+    throw new Error(`Unknown biome "${biomeId}"`);
+  }
+
   const kind: RoomKind = isBossRoom(roomIndex) ? 'boss' : 'wave';
-  const bossId = kind === 'boss' ? biomeDefinitions.ruins.bossId : null;
+  const bossId = kind === 'boss' ? biome.bossId : null;
   const room: RoomState = {
     roomIndex,
     kind,
-    plan: kind === 'boss' ? generateBossPlan() : generateWave(roomIndex, world.seed),
+    biomeId,
+    plan: kind === 'boss' ? generateBossPlan() : generateWave(roomIndex, world.seed, biomeId),
     bossId,
     elapsed: 0,
     nextSpawn: 0,
@@ -176,7 +193,11 @@ export function createRoom(world: World, roomIndex = 0): RoomState {
   world.room = room;
 
   if (kind === 'boss') {
-    const boss = spawnBoss(world, bossId ?? 'stoneGuardian');
+    if (bossId === null) {
+      throw new Error(`Biome "${biomeId}" has no boss to spawn`);
+    }
+
+    const boss = spawnBoss(world, bossId);
 
     if (boss === null) {
       throw new Error('Could not spawn the boss: entity pool is exhausted');

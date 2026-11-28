@@ -1,8 +1,11 @@
 import Phaser from 'phaser';
+import { biomeDefinitions } from '../data/biomes';
+import type { BiomeId } from '../data/biomes';
 import { echoCombatConfig } from '../data/echo';
 import type { EchoSnapshot } from '../data/echo';
 import { enemyDefinitions, enemyRing } from '../data/enemies';
 import { gameUi } from '../data/game-ui';
+import { hazardConfig } from '../data/hazards';
 import { shardDrop } from '../data/loot';
 import { palette } from '../data/palette';
 import { playerConfig, playerLimits, playerStats } from '../data/player';
@@ -39,6 +42,7 @@ import { applyUpgrade } from '../sim/upgrade';
 import { equipWeapon, orbitBladePositions } from '../sim/weapon';
 import { World } from '../sim/world';
 import { isDebugEnabled } from '../ui/debug-flag';
+import { drawArenaTiles } from './ArenaTiles';
 import { BossHud } from './BossHud';
 import { DebugOverlay } from './DebugOverlay';
 import { Hud } from './Hud';
@@ -50,6 +54,7 @@ const ENEMY_PROJECTILE_POOL_SIZE = 64;
 const SHARD_POOL_SIZE = 256;
 const SUMMON_POOL_SIZE = 4;
 const PUDDLE_POOL_SIZE = 32;
+const HAZARD_POOL_SIZE = hazardConfig.maxActive;
 const EFFECT_POOL_SIZE = 64;
 const ORBIT_POOL_SIZE = 8;
 
@@ -100,6 +105,8 @@ interface GameSceneData {
   readonly hp?: number;
   readonly shards?: number;
   readonly roomIndex?: number;
+  /** Biome of this room. Defaults to the ruins; the run derives it in 4.1b. */
+  readonly biomeId?: BiomeId;
   /** Set by the elite portal; adds one extra elite to a wave room. */
   readonly eliteRoom?: boolean;
   /**
@@ -126,6 +133,7 @@ interface GameSceneData {
 export class GameScene extends Phaser.Scene {
   private world!: World;
   private player!: PlayerState;
+  private biomeId: BiomeId = 'ruins';
   private runEcho: EchoSnapshot | null = null;
   private metaNodes: readonly string[] = [];
   private runBonuses: MetaRunBonuses = metaRunBonuses([]);
@@ -145,6 +153,7 @@ export class GameScene extends Phaser.Scene {
   private shardCircles: Phaser.GameObjects.Arc[] = [];
   private summonCircles: Phaser.GameObjects.Arc[] = [];
   private puddleCircles: Phaser.GameObjects.Arc[] = [];
+  private hazardCircles: Phaser.GameObjects.Arc[] = [];
   private effectRings: Phaser.GameObjects.Arc[] = [];
   private orbitBlades: Phaser.GameObjects.Arc[] = [];
   private hud!: Hud;
@@ -164,6 +173,7 @@ export class GameScene extends Phaser.Scene {
 
   create(data: GameSceneData = {}): void {
     this.world = new World({ seed: simConfig.defaultRunSeed });
+    this.biomeId = data.biomeId ?? 'ruins';
     this.runEcho = data.echo === undefined ? this.savedEcho() : data.echo;
     this.metaNodes = data.metaNodes ?? this.savedMetaNodes();
     this.runBonuses = metaRunBonuses(this.metaNodes);
@@ -195,10 +205,14 @@ export class GameScene extends Phaser.Scene {
     this.echoName = null;
     this.echoOrbitBlades = [];
     this.world.shardsCollected = data.shards ?? 0;
-    createRoom(this.world, data.roomIndex ?? 0);
+    createRoom(this.world, data.roomIndex ?? 0, this.biomeId);
 
     if (data.eliteRoom && this.world.room?.kind === 'wave') {
-      spawnEnemyRing(this.world, 'ruinWarden', 1);
+      const eliteId = biomeDefinitions[this.biomeId].eliteIds[0];
+
+      if (eliteId !== undefined) {
+        spawnEnemyRing(this.world, eliteId, 1);
+      }
     }
 
     installSynergies(this.world);
@@ -215,10 +229,10 @@ export class GameScene extends Phaser.Scene {
     });
 
     const camera = this.cameras.main;
-    camera.setBackgroundColor(palette.bg);
+    camera.setBackgroundColor(toColor(palette[biomeDefinitions[this.biomeId].arena.floor]));
     camera.setBounds(0, 0, this.world.arenaWidth, this.world.arenaHeight);
 
-    this.drawArena();
+    drawArenaTiles(this, this.world, biomeDefinitions[this.biomeId]);
     this.createEnemyPool();
     this.createStatusPool();
     this.telegraphGraphics = this.add.graphics().setDepth(6);
@@ -227,6 +241,7 @@ export class GameScene extends Phaser.Scene {
     this.createShardPool();
     this.createSummonPool();
     this.createPuddlePool();
+    this.createHazardPool();
     this.createEffectPool();
     this.createOrbitPool();
 
@@ -274,6 +289,7 @@ export class GameScene extends Phaser.Scene {
     this.syncStatuses();
     this.syncTelegraphs();
     this.syncPuddles();
+    this.syncHazards();
     this.syncPool(this.summonCircles, this.world.summons);
     this.syncOrbits();
     this.syncEcho();
@@ -520,6 +536,15 @@ export class GameScene extends Phaser.Scene {
           graphics.strokeCircle(enemy.targetX, enemy.targetY, enemy.entity.radius + 8);
           graphics.lineBetween(x, y, enemy.targetX, enemy.targetY);
           break;
+        case 'hatch': {
+          // A growing ring around the egg reads as "something is waking up".
+          const radius = enemy.entity.radius + 6 + progress * 18;
+
+          graphics.strokeCircle(x, y, radius);
+          graphics.fillStyle(colors.danger, 0.05 + progress * 0.1);
+          graphics.fillCircle(x, y, radius);
+          break;
+        }
       }
     }
   }
@@ -591,6 +616,50 @@ export class GameScene extends Phaser.Scene {
         .setVisible(false);
 
       this.puddleCircles.push(circle);
+    }
+  }
+
+  private createHazardPool(): void {
+    this.hazardCircles = [];
+
+    for (let i = 0; i < HAZARD_POOL_SIZE; i += 1) {
+      const circle = this.add
+        .circle(0, 0, 1, toColor(palette.poison), 0.22)
+        .setStrokeStyle(2, toColor(palette.poison), 0.55)
+        .setDepth(3)
+        .setVisible(false);
+
+      this.hazardCircles.push(circle);
+    }
+  }
+
+  /** Mirror toxic pools; the alpha breathes so a hazard never hides under loot. */
+  private syncHazards(): void {
+    const hazards = this.world.hazards;
+
+    for (let i = 0; i < this.hazardCircles.length; i += 1) {
+      const circle = this.hazardCircles[i];
+
+      if (i >= hazards.length) {
+        if (circle.visible) {
+          circle.setVisible(false);
+        }
+
+        continue;
+      }
+
+      const hazard = hazards[i];
+      // Brighten as the next damage tick approaches, so the pool warns instead
+      // of hiding under loot.
+      const tickProgress = 1 - hazard.tickTimer / Math.max(hazard.tickInterval, 0.0001);
+      const alpha = 0.2 + tickProgress * 0.16;
+
+      circle
+        .setPosition(hazard.x, hazard.y)
+        .setRadius(hazard.radius)
+        .setFillStyle(toColor(palette[hazard.color]), alpha)
+        .setStrokeStyle(3, toColor(palette[hazard.color]), 0.85)
+        .setVisible(true);
     }
   }
 
@@ -957,24 +1026,6 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private drawArena(): void {
-    const { arenaWidth, arenaHeight } = this.world;
-    const graphics = this.add.graphics().setDepth(0);
-
-    graphics.lineStyle(1, colors.line, 0.7);
-
-    for (let x = 0; x <= arenaWidth; x += simConfig.gridCellSize) {
-      graphics.lineBetween(x, 0, x, arenaHeight);
-    }
-
-    for (let y = 0; y <= arenaHeight; y += simConfig.gridCellSize) {
-      graphics.lineBetween(0, y, arenaWidth, y);
-    }
-
-    graphics.lineStyle(2, colors.echo, 0.35);
-    graphics.strokeRect(0, 0, arenaWidth, arenaHeight);
-  }
-
   /**
    * Freeze the room and offer the two post-room portals.
    *
@@ -1073,6 +1124,7 @@ export class GameScene extends Phaser.Scene {
       shards: this.world.shardsCollected,
       roomIndex,
       eliteRoom,
+      biomeId: this.biomeId,
       echo: this.runEcho,
       metaNodes: this.metaNodes,
     });

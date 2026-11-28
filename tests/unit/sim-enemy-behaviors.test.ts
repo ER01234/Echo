@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { biomeDefinitions } from '../../src/data/biomes';
 import { enemyDefinitions } from '../../src/data/enemies';
-import { roomConfig, waveRecipes } from '../../src/data/room';
+import { roomConfig } from '../../src/data/room';
 import { simConfig } from '../../src/data/sim';
 import { damageEnemy, spawnEnemy } from '../../src/sim/enemy';
 import { spawnEnemyProjectile } from '../../src/sim/enemy-projectile';
@@ -45,30 +46,44 @@ function stepSeconds(world: World, seconds: number): void {
   }
 }
 
-describe('biome 1 bestiary', () => {
-  it('ships six normal enemies and one elite', () => {
-    const normal = Object.values(enemyDefinitions).filter((enemy) => enemy.role === 'normal');
-    const elite = Object.values(enemyDefinitions).filter((enemy) => enemy.role === 'elite');
+describe('bestiary coverage', () => {
+  it('ships six normal enemies and one elite per biome', () => {
+    for (const biome of Object.values(biomeDefinitions)) {
+      expect(biome.enemyIds, biome.id).toHaveLength(6);
 
-    expect(normal).toHaveLength(6);
-    expect(elite).toHaveLength(1);
-    expect(new Set(Object.values(enemyDefinitions).map((enemy) => enemy.color)).size).toBe(7);
+      for (const enemyId of biome.enemyIds) {
+        expect(enemyDefinitions[enemyId].role, `${biome.id}/${enemyId}`).toBe('normal');
+      }
+
+      expect(biome.eliteIds, biome.id).toHaveLength(1);
+      expect(enemyDefinitions[biome.eliteIds[0]].role, biome.id).toBe('elite');
+    }
   });
 
-  it('introduces every normal enemy across the room recipe', () => {
-    const plan = generateWave(0, 42);
-    const kinds = new Set(plan.spawns.flatMap((wave) => wave.groups.map((group) => group.kind)));
+  it('gives every biome enemy its own silhouette colour', () => {
+    for (const biome of Object.values(biomeDefinitions)) {
+      const ids = [...biome.enemyIds, ...biome.eliteIds];
+      const colors = new Set(ids.map((enemyId) => enemyDefinitions[enemyId].color));
 
-    for (const enemy of Object.values(enemyDefinitions)) {
-      if (enemy.role === 'normal') {
-        expect(kinds.has(enemy.id)).toBe(true);
+      expect(colors.size, biome.id).toBe(ids.length);
+    }
+  });
+
+  it('introduces every biome enemy across its room recipe', () => {
+    for (const biome of Object.values(biomeDefinitions)) {
+      const plan = generateWave(0, 42, biome.id);
+      const kinds = new Set(plan.spawns.flatMap((wave) => wave.groups.map((group) => group.kind)));
+
+      for (const enemyId of biome.enemyIds) {
+        expect(kinds.has(enemyId), `${biome.id} never spawns ${enemyId}`).toBe(true);
+      }
+
+      const eliteWave = plan.spawns[roomConfig.eliteWaveIndex]?.groups.map((group) => group.kind);
+
+      for (const eliteId of biome.eliteIds) {
+        expect(eliteWave, `${biome.id} elite wave`).toContain(eliteId);
       }
     }
-
-    expect(plan.spawns[roomConfig.eliteWaveIndex]?.groups.map((group) => group.kind)).toContain(
-      'ruinWarden',
-    );
-    expect(waveRecipes.length).toBe(plan.spawns.length);
   });
 });
 

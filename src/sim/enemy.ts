@@ -7,6 +7,7 @@ import { spawnEffect } from './effects';
 import type { Entity } from './entity';
 import { Team } from './entity';
 import { spawnEnemyProjectile } from './enemy-projectile';
+import { spawnHazard } from './hazard';
 import { spawnShard } from './pickup';
 import { damagePlayer } from './player';
 import { resonanceBurningDamageMultiplier, resonanceContactDamageMultiplier } from './resonance';
@@ -232,6 +233,11 @@ function beginWindup(world: World, enemy: EnemyState, dx: number, dy: number): v
       enemy.targetX = enemy.entity.x;
       enemy.targetY = enemy.entity.y;
       break;
+    case 'hatch':
+      // Eggs have no aim: the wind-up is just the time until the brood wakes.
+      enemy.targetX = enemy.entity.x;
+      enemy.targetY = enemy.entity.y;
+      break;
   }
 }
 
@@ -342,6 +348,33 @@ function resolveAttack(world: World, enemy: EnemyState): void {
       }
       break;
     }
+    case 'hatch': {
+      // The egg cracks open and leaves the brood instead of a loot shard, so
+      // the hatch itself is a silent despawn rather than a kill.
+      const radius = enemy.entity.radius + 6;
+
+      for (let index = 0; index < attack.count; index += 1) {
+        const angle = (TWO_PI * index) / Math.max(1, attack.count);
+
+        spawnEnemy(
+          world,
+          attack.spawn,
+          enemy.entity.x + Math.cos(angle) * radius,
+          enemy.entity.y + Math.sin(angle) * radius,
+        );
+      }
+
+      spawnEffect(world, {
+        x: enemy.entity.x,
+        y: enemy.entity.y,
+        radius: enemy.entity.radius + 14,
+        color: enemy.definition.color,
+        duration: 0.35,
+      });
+
+      despawnEnemy(world, enemy);
+      return;
+    }
   }
 
   enemy.phase = 'chase';
@@ -386,6 +419,7 @@ export function updateEnemies(world: World): void {
     const dx = target.x - enemy.entity.x;
     const dy = target.y - enemy.entity.y;
     const distance = Math.hypot(dx, dy);
+    const attack = enemy.definition.attack;
 
     if (enemy.phase === 'windup') {
       enemy.entity.vx = 0;
@@ -425,6 +459,21 @@ export function updateEnemies(world: World): void {
       continue;
     }
 
+    if (attack?.kind === 'hatch') {
+      // An egg does not chase and does not care where the player is: its
+      // wind-up is the incubation timer, so the room gets the brood no matter
+      // how far away the fight happens.
+      enemy.attackCooldownFor = Math.max(0, enemy.attackCooldownFor - dt);
+      enemy.entity.vx = 0;
+      enemy.entity.vy = 0;
+
+      if (enemy.attackCooldownFor <= TIMER_EPSILON) {
+        beginWindup(world, enemy, dx, dy);
+      }
+
+      continue;
+    }
+
     if (distance === 0) {
       enemy.entity.vx = 0;
       enemy.entity.vy = 0;
@@ -433,8 +482,6 @@ export function updateEnemies(world: World): void {
 
     enemy.attackCooldownFor = Math.max(0, enemy.attackCooldownFor - dt);
     enemy.facing = Math.atan2(dy, dx);
-
-    const attack = enemy.definition.attack;
 
     if (
       attack !== undefined &&
@@ -587,12 +634,17 @@ export function damageEnemy(
     const enemyId = entity.id;
     const kind = enemy.kind;
     const statuses = enemy.statuses.map((status) => status.id);
+    const deathHazard = enemy.definition.deathHazard;
 
     despawnEnemy(world, enemy);
 
     // The boss controller must not keep pointing at a recycled pool slot.
     if (world.boss?.enemy === enemy) {
       world.boss = null;
+    }
+
+    if (deathHazard !== undefined) {
+      spawnHazard(world, x, y, deathHazard);
     }
 
     spawnShard(world, x, y);
