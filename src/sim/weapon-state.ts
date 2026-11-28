@@ -10,8 +10,10 @@ export interface EquippedWeapon {
   cooldown: number;
   /** Current orbit angle in radians; unused by other kinds. */
   angle: number;
+  /** Distance travelled since the last trail puddle, pixels. */
+  distance: number;
 }
 
 export function createWeaponState(id: WeaponId): EquippedWeapon {
-  return { id, cooldown: 0, angle: 0 };
+  return { id, cooldown: 0, angle: 0, distance: 0 };
 }

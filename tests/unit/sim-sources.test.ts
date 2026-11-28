@@ -32,6 +32,7 @@ describe('sim layer purity', () => {
       'hazard.ts',
       'input.ts',
       'mirror.ts',
+      'mutations.ts',
       'pickup.ts',
       'player.ts',
       'portal.ts',

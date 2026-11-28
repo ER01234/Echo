@@ -24,6 +24,12 @@ function toColor(css: string): number {
 
 export type UpgradePickHandler = (card: ChoiceCard) => void;
 
+/** Optional copy overrides: the mutation screen reuses this overlay. */
+export interface UpgradeChoiceOptions {
+  readonly title?: string;
+  readonly hint?: string;
+}
+
 /**
  * Post-room "choose one of three" overlay (task 2.2).
  *
@@ -50,7 +56,10 @@ export class UpgradeChoice {
     private readonly scene: Phaser.Scene,
     private readonly cards: readonly ChoiceCard[],
     private readonly onPick: UpgradePickHandler,
+    options: UpgradeChoiceOptions = {},
   ) {
+    const title = options.title ?? upgradeUi.title;
+    const hint = options.hint ?? upgradeUi.hint;
     const { width, height } = scene.scale;
     const card = upgradeUi.card;
     const totalWidth = cards.length * card.width + Math.max(0, cards.length - 1) * card.gap;
@@ -71,7 +80,7 @@ export class UpgradeChoice {
     this.createText(
       width / 2,
       92,
-      upgradeUi.title,
+      title,
       { fontSize: upgradeUi.sizes.title, color: palette.text },
       OVERLAY_DEPTH + 1,
     ).setOrigin(0.5, 0.5);
@@ -83,7 +92,7 @@ export class UpgradeChoice {
     this.createText(
       width / 2,
       height - 48,
-      upgradeUi.hint,
+      hint,
       { fontSize: upgradeUi.sizes.hint, color: palette.muted },
       OVERLAY_DEPTH + 1,
     ).setOrigin(0.5, 0.5);
@@ -143,7 +152,11 @@ export class UpgradeChoice {
     const rarityColor =
       card.kind === 'weapon' ? palette.echo : palette[rarityPaletteKeys[card.rarity]];
     const label =
-      card.kind === 'weapon' ? upgradeUi.weaponLabel : upgradeUi.rarityLabels[card.rarity];
+      card.kind === 'weapon'
+        ? upgradeUi.weaponLabel
+        : card.upgrade.kind === 'mutation'
+          ? upgradeUi.mutationLabel
+          : upgradeUi.rarityLabels[card.rarity];
     const wrapWidth = layout.width - layout.padding * 2;
     const top = y - layout.height / 2;
     const background = this.scene.add

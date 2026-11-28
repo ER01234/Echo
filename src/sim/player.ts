@@ -23,6 +23,8 @@ export interface PlayerState {
   readonly weapons: EquippedWeapon[];
   /** Picked passive upgrade ids in pick order; feeds the Echo snapshot. */
   readonly upgrades: string[];
+  /** Projectile attacks fired this room; drives the Echo Strike mutation. */
+  attackCount: number;
   alive: boolean;
   /** Seconds of invulnerability left. */
   invulnerableFor: number;
@@ -113,6 +115,7 @@ export function createPlayer(world: World, options: CreatePlayerOptions = {}): P
     tags: options.tags ?? new TagCounter(),
     weapons: (options.weapons ?? [startingWeaponId]).map(createWeaponState),
     upgrades: [...(options.upgrades ?? [])],
+    attackCount: 0,
     alive: true,
     invulnerableFor: 0,
     dashCooldownFor: 0,
@@ -204,6 +207,25 @@ export function updatePlayer(player: PlayerState, input: InputState, dt: number)
   const speed = player.stats.get('moveSpeed');
   entity.vx = intent.dirX * speed;
   entity.vy = intent.dirY * speed;
+}
+
+/**
+ * Restore HP without touching invulnerability.
+ *
+ * Used by mutation effects (Blood Pact, Vampirism). Returns the amount actually
+ * restored; dead, missing or non-finite values heal nothing.
+ */
+export function healPlayer(player: PlayerState, amount: number): number {
+  if (!player.alive || !Number.isFinite(amount) || amount <= 0) {
+    return 0;
+  }
+
+  const before = player.entity.hp;
+  const after = Math.min(player.entity.maxHp, before + amount);
+
+  player.entity.hp = after;
+
+  return after - before;
 }
 
 /**

@@ -359,6 +359,55 @@ function updateEchoFollow(world: World, echo: EchoState, player: PlayerState): v
 }
 
 /**
+ * Simple bolt for snapshots with chain/trail/aura weapons.
+ *
+ * Those behaviours are player-only, but the Echo must still contribute: it
+ * fires a plain projectile in the weapon colour so any build keeps working.
+ */
+function updateEchoFallback(world: World, echo: EchoState, weapon: EquippedWeapon): void {
+  const definition: WeaponDefinition = weaponDefinitions[weapon.id];
+  const fallback = echoCombatConfig.fallbackProjectile;
+
+  if (weapon.cooldown > 0) {
+    return;
+  }
+
+  const target = findNearestEnemy(world, echo.entity.x, echo.entity.y, definition.aimRange);
+
+  if (target === null) {
+    return;
+  }
+
+  const dx = target.entity.x - echo.entity.x;
+  const dy = target.entity.y - echo.entity.y;
+  const distance = Math.hypot(dx, dy);
+
+  if (distance === 0) {
+    return;
+  }
+
+  const roll = rollDamage(echo.stats, world.rng, definition.damageMultiplier * echo.power);
+  const spawnOffset = echo.entity.radius + fallback.radius;
+  const projectile = spawnProjectile(world, {
+    x: echo.entity.x + (dx / distance) * spawnOffset,
+    y: echo.entity.y + (dy / distance) * spawnOffset,
+    dirX: dx / distance,
+    dirY: dy / distance,
+    speed: fallback.speed,
+    radius: fallback.radius,
+    damage: roll.amount,
+    lifetime: fallback.lifetime,
+    pierce: echo.stats.get('pierce'),
+    tags: [definition.tag],
+    color: definition.color,
+  });
+
+  if (projectile !== null) {
+    weapon.cooldown = fallback.cooldown / Math.max(0.01, echo.stats.get('attackSpeed'));
+  }
+}
+
+/**
  * Advance the Echo by one fixed step.
  *
  * The ghost follows the player, is inert without a living player and fires each
@@ -401,6 +450,11 @@ export function updateEcho(world: World): void {
         break;
       case 'summon':
         updateEchoSummon(world, echo, weapon);
+        break;
+      case 'chain':
+      case 'trail':
+      case 'aura':
+        updateEchoFallback(world, echo, weapon);
         break;
     }
   }

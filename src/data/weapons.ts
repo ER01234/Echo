@@ -5,12 +5,11 @@ import type { ContentTag } from './tags';
 /**
  * Weapon definitions (docs/02-game-design.md, section 7).
  *
- * The Spark Wand is the starting weapon. Task 2.5 adds the Fireball, Poison
- * Thorns, Orbit Blades and Spirit Summon; the remaining three of the planned
- * eight arrive in task 4.3. All numbers are the approved proposal for 2.5 and
- * will be tuned by the balance pass in 5.5.
+ * Five weapons ship from tasks 1.5 and 2.5; task 4.3 adds the last three:
+ * Chain Lightning, Fire Trail and Poison Cloud. All numbers are the approved
+ * proposal and will be tuned by the balance pass in 5.5.
  */
-export const weaponKinds = ['projectile', 'orbit', 'summon'] as const;
+export const weaponKinds = ['projectile', 'orbit', 'summon', 'chain', 'trail', 'aura'] as const;
 
 export type WeaponKind = (typeof weaponKinds)[number];
 
@@ -54,6 +53,37 @@ export interface SummonSpec {
   readonly projectileLifetime: number;
 }
 
+/** Chain Lightning: one cast zaps a line of nearby enemies. */
+export interface ChainSpec {
+  /** Maximum distance between two chained targets, pixels. */
+  readonly jumpRange: number;
+  /** Total enemies hit by one cast, including the first one. */
+  readonly maxTargets: number;
+  /** Damage multiplier after every jump, 0..1. */
+  readonly falloff: number;
+}
+
+/** Fire Trail: leaves burning puddles behind the moving player. */
+export interface TrailSpec {
+  readonly radius: number;
+  readonly duration: number;
+  /** Seconds between status applications inside a puddle. */
+  readonly tickInterval: number;
+  readonly status: StatusId;
+  /** Seconds between dropped puddles while moving. */
+  readonly dropInterval: number;
+  /** Minimum distance the player must travel before the next drop, pixels. */
+  readonly minStepDistance: number;
+}
+
+/** Poison Cloud: a permanent aura that poisons enemies around the player. */
+export interface AuraSpec {
+  readonly radius: number;
+  /** Seconds between status applications. */
+  readonly tickInterval: number;
+  readonly status: StatusId;
+}
+
 interface WeaponBase {
   readonly id: string;
   readonly name: string;
@@ -94,8 +124,28 @@ export interface SummonWeaponDefinition extends WeaponBase {
   readonly summon: SummonSpec;
 }
 
+export interface ChainWeaponDefinition extends WeaponBase {
+  readonly kind: 'chain';
+  readonly chain: ChainSpec;
+}
+
+export interface TrailWeaponDefinition extends WeaponBase {
+  readonly kind: 'trail';
+  readonly trail: TrailSpec;
+}
+
+export interface AuraWeaponDefinition extends WeaponBase {
+  readonly kind: 'aura';
+  readonly aura: AuraSpec;
+}
+
 export type WeaponDefinition =
-  ProjectileWeaponDefinition | OrbitWeaponDefinition | SummonWeaponDefinition;
+  | ProjectileWeaponDefinition
+  | OrbitWeaponDefinition
+  | SummonWeaponDefinition
+  | ChainWeaponDefinition
+  | TrailWeaponDefinition
+  | AuraWeaponDefinition;
 
 export const startingWeaponId = 'sparkWand' as const;
 
@@ -182,6 +232,60 @@ export const weaponDefinitions = {
       projectileSpeed: 380,
       projectileRadius: 4,
       projectileLifetime: 1.2,
+    },
+  },
+  chainLightning: {
+    id: 'chainLightning',
+    name: 'Цепная молния',
+    description: 'Разряд прыгает по трём ближайшим врагам',
+    kind: 'chain',
+    tag: 'lightning',
+    color: 'shock',
+    maxLevel: 5,
+    damageMultiplier: 0.9,
+    aimRange: 520,
+    cooldownMultiplier: 1.6,
+    chain: {
+      jumpRange: 190,
+      maxTargets: 3,
+      falloff: 0.7,
+    },
+  },
+  fireTrail: {
+    id: 'fireTrail',
+    name: 'Огненная дорожка',
+    description: 'Оставляет за собой горящие лужи',
+    kind: 'trail',
+    tag: 'fire',
+    color: 'fire',
+    maxLevel: 5,
+    damageMultiplier: 0.5,
+    aimRange: 80,
+    cooldownMultiplier: 1,
+    trail: {
+      radius: 55,
+      duration: 3,
+      tickInterval: 0.5,
+      status: 'burning',
+      dropInterval: 0.4,
+      minStepDistance: 20,
+    },
+  },
+  poisonCloud: {
+    id: 'poisonCloud',
+    name: 'Ядовитое облако',
+    description: 'Аура вокруг вас постоянно травит врагов',
+    kind: 'aura',
+    tag: 'poison',
+    color: 'poison',
+    maxLevel: 5,
+    damageMultiplier: 0.4,
+    aimRange: 110,
+    cooldownMultiplier: 1,
+    aura: {
+      radius: 110,
+      tickInterval: 0.5,
+      status: 'poison',
     },
   },
 } as const satisfies Record<string, WeaponDefinition>;

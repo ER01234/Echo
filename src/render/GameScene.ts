@@ -11,6 +11,7 @@ import { gameUi } from '../data/game-ui';
 import { hazardConfig } from '../data/hazards';
 import { shardDrop } from '../data/loot';
 import { mirrorConfig } from '../data/mirror';
+import { mutationConfig } from '../data/mutations';
 import { biomeMusicTrack, musicTracks } from '../data/music';
 import { palette } from '../data/palette';
 import { playerConfig, playerLimits, playerStats } from '../data/player';
@@ -21,6 +22,7 @@ import { statusDefinitions } from '../data/statuses';
 import { uiFont } from '../data/typography';
 import { startingWeaponId, weaponDefinitions } from '../data/weapons';
 import type { OrbitWeaponDefinition, WeaponDefinition, WeaponId } from '../data/weapons';
+import { upgradeUi } from '../data/upgrade-ui';
 import type { PortalDefinition } from '../data/portals';
 import { resolveHubSelection } from '../meta/hub';
 import { loadSave } from '../meta/save';
@@ -28,7 +30,7 @@ import { metaRunBonuses } from '../meta/tree';
 import type { MetaRunBonuses } from '../meta/tree';
 import { createLocalStorageSaveStorage } from '../meta/storage';
 import type { Entity } from '../sim/entity';
-import { createRoomChoice } from '../sim/choice';
+import { createRoomChoice, createMutationChoice, upgradeCard } from '../sim/choice';
 import type { ChoiceCard } from '../sim/choice';
 import type { EchoState } from '../sim/echo';
 import { spawnEcho } from '../sim/echo';
@@ -44,11 +46,13 @@ import {
   biomeIndexForRoom,
   clampBossesDefeated,
   isRunComplete,
+  roomIndexInBiome,
   runStructure,
 } from '../sim/run';
 import { StatBlock } from '../sim/stat-block';
 import { dominantStatus } from '../sim/status';
 import { installSynergies } from '../sim/synergy';
+import { installMutationHooks, mutationCount } from '../sim/mutations';
 import { TagCounter } from '../sim/tags';
 import { applyUpgrade } from '../sim/upgrade';
 import { equipWeapon, orbitBladePositions } from '../sim/weapon';
@@ -193,6 +197,7 @@ export class GameScene extends Phaser.Scene {
   private hazardCircles: Phaser.GameObjects.Arc[] = [];
   private effectRings: Phaser.GameObjects.Arc[] = [];
   private orbitBlades: Phaser.GameObjects.Arc[] = [];
+  private auraCircles: Phaser.GameObjects.Arc[] = [];
   private hud!: Hud;
   private bossHud!: BossHud;
   private debugOverlay: DebugOverlay | null = null;
@@ -264,6 +269,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     installSynergies(this.world);
+    installMutationHooks(this.world);
 
     if (data.hp !== undefined) {
       player.entity.hp = Math.min(player.entity.maxHp, Math.max(1, data.hp));
@@ -295,6 +301,7 @@ export class GameScene extends Phaser.Scene {
     this.createHazardPool();
     this.createEffectPool();
     this.createOrbitPool();
+    this.createAuraPool();
 
     this.playerRing = this.add
       .circle(player.entity.x, player.entity.y, playerConfig.radius, colors.echo, 0.18)
@@ -362,6 +369,7 @@ export class GameScene extends Phaser.Scene {
     this.syncHazards();
     this.syncPool(this.summonCircles, this.world.summons);
     this.syncOrbits();
+    this.syncAuras();
     this.syncEcho();
     this.syncMirror();
     this.syncProjectiles();
@@ -787,6 +795,48 @@ export class GameScene extends Phaser.Scene {
       const circle = this.add.circle(0, 0, 10, colors.echo, 0.85).setDepth(8).setVisible(false);
 
       this.orbitBlades.push(circle);
+    }
+  }
+
+  private createAuraPool(): void {
+    this.auraCircles = [];
+
+    for (let i = 0; i < ORBIT_POOL_SIZE; i += 1) {
+      const circle = this.add
+        .circle(0, 0, 1, toColor(palette.poison), 0.06)
+        .setStrokeStyle(2, toColor(palette.poison), 0.3)
+        .setDepth(3)
+        .setVisible(false);
+
+      this.auraCircles.push(circle);
+    }
+  }
+
+  /** Draw one translucent ring per equipped aura weapon. */
+  private syncAuras(): void {
+    let slot = 0;
+
+    for (const weapon of this.player.weapons) {
+      const definition: WeaponDefinition = weaponDefinitions[weapon.id];
+
+      if (definition.kind !== 'aura' || slot >= this.auraCircles.length) {
+        continue;
+      }
+
+      const circle = this.auraCircles[slot];
+      const color = toColor(palette[definition.color]);
+
+      circle
+        .setPosition(this.player.entity.x, this.player.entity.y)
+        .setRadius(definition.aura.radius)
+        .setFillStyle(color, 0.05)
+        .setStrokeStyle(2, color, 0.3)
+        .setVisible(true);
+      slot += 1;
+    }
+
+    for (; slot < this.auraCircles.length; slot += 1) {
+      this.auraCircles[slot].setVisible(false);
     }
   }
 
@@ -1273,12 +1323,75 @@ export class GameScene extends Phaser.Scene {
     this.portalChoice = null;
     applyPortalReward(this.player, this.world, portal);
 
+    // The last wave room of a biome ends with a mutation offer instead of the
+    // usual upgrade; the portal reward itself still applies either way.
+    if (this.shouldOfferMutation()) {
+      this.showMutationChoice();
+      return;
+    }
+
     if (portal.type === 'upgrade') {
       this.showChoice();
       return;
     }
 
     this.startNextRoom(portal.type === 'elite');
+  }
+
+  /** True on the last wave room of a biome while mutation slots remain. */
+  private shouldOfferMutation(): boolean {
+    const room = this.world.room;
+
+    if (room === null || room.kind !== 'wave') {
+      return false;
+    }
+
+    if (roomIndexInBiome(room.roomIndex) !== runStructure.waveRoomsPerBiome - 1) {
+      return false;
+    }
+
+    return mutationCount(this.player) < mutationConfig.maxPerRun;
+  }
+
+  /**
+   * Offer three mutations at the end of a biome.
+   *
+   * Mutations share the upgrade card layout, so the same overlay is reused with
+   * a different title. An exhausted pool falls back to the normal upgrade roll.
+   */
+  private showMutationChoice(): void {
+    const room = this.world.room;
+
+    if (room === null) {
+      this.showVictory();
+      return;
+    }
+
+    const mutations = createMutationChoice(this.world.seed, room.roomIndex, this.player);
+
+    if (mutations.length === 0) {
+      this.showChoice();
+      return;
+    }
+
+    this.phase = 'choice';
+    this.cameras.main.stopFollow();
+    this.choice = new UpgradeChoice(
+      this,
+      mutations.map(upgradeCard),
+      (card) => this.chooseMutation(card),
+      { title: upgradeUi.mutationTitle, hint: upgradeUi.mutationHint },
+    );
+  }
+
+  private chooseMutation(card: ChoiceCard): void {
+    if (card.kind !== 'upgrade') {
+      return;
+    }
+
+    applyUpgrade(this.player, card.upgrade);
+    this.choice = null;
+    this.startNextRoom(false);
   }
 
   /**

@@ -43,6 +43,16 @@ export const echoCombatConfig = {
   radius: 10,
   /** Name label offset above the ghost, px. */
   nameOffsetY: 28,
+  /**
+   * Simple bolt used when the snapshot carries a weapon whose full behaviour is
+   * player-only (chain, trail, aura). Keeps the Echo useful with any build.
+   */
+  fallbackProjectile: {
+    speed: 340,
+    radius: 5,
+    lifetime: 1.2,
+    cooldown: 1.1,
+  },
 } as const;
 
 export type EchoCombatConfig = typeof echoCombatConfig;

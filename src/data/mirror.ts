@@ -26,6 +26,13 @@ export const mirrorConfig = {
   orbitBladeRadius: 10,
   /** Seconds between summon-style copied shots. */
   summonInterval: 0.9,
+  /** Bolt used for chain/trail/aura weapons the mirror cannot fully copy. */
+  fallbackProjectile: {
+    speed: 330,
+    radius: 5,
+    lifetime: 1.2,
+    cooldown: 1.1,
+  },
   /** Only one copy may exist; a new mirror replaces the old one. */
   maxActive: 1,
 } as const;

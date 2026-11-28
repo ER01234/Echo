@@ -39,6 +39,8 @@ export const stagingConfig = {
   restUsed: 'ОТДЫХ: ИСПОЛЬЗОВАН',
   restFull: 'HP ПОЛНОЕ',
   restNoShards: 'НЕ ХВАТАЕТ ОСКОЛКОВ',
+  /** Shown when the Blood Pact mutation blocks normal healing. */
+  restBlocked: 'КРОВАВЫЙ ДОГОВОР: ОТДЫХ НЕ ЛЕЧИТ',
   /** Filled with the next biome number and name. */
   continueHintTemplate: 'ПРОБЕЛ — В БИОМ {index} «{name}»',
   continueHintFallback: 'ПРОБЕЛ — ДАЛЬШЕ',

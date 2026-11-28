@@ -1,4 +1,5 @@
 import { mirrorConfig } from '../data/mirror';
+import type { PaletteColor } from '../data/palette';
 import { weaponDefinitions } from '../data/weapons';
 import type { WeaponDefinition, WeaponId } from '../data/weapons';
 import { damagePlayer } from './player';
@@ -195,6 +196,32 @@ function shootProjectile(world: World, mirror: MirrorState, definition: WeaponDe
   }
 }
 
+/** Generic hostile bolt for weapons the mirror cannot fully reproduce. */
+function shootFallback(
+  world: World,
+  mirror: MirrorState,
+  color: PaletteColor,
+  spec: { readonly speed: number; readonly radius: number; readonly lifetime: number },
+): void {
+  const { dx, dy, distance } = aimAtPlayer(world, mirror);
+
+  if (distance <= TIMER_EPSILON) {
+    return;
+  }
+
+  spawnEnemyProjectile(world, {
+    x: mirror.entity.x,
+    y: mirror.entity.y,
+    dirX: dx / distance,
+    dirY: dy / distance,
+    speed: spec.speed,
+    radius: spec.radius,
+    damage: mirrorConfig.shotDamage * mirror.power,
+    lifetime: spec.lifetime,
+    color,
+  });
+}
+
 function updateMirrorWeapons(world: World, mirror: MirrorState): void {
   const player = world.player;
 
@@ -220,6 +247,19 @@ function updateMirrorWeapons(world: World, mirror: MirrorState): void {
           weapon.cooldown = mirrorConfig.summonInterval;
         }
         break;
+      case 'chain':
+      case 'trail':
+      case 'aura': {
+        if (weapon.cooldown > TIMER_EPSILON) {
+          break;
+        }
+
+        const fallback = mirrorConfig.fallbackProjectile;
+
+        shootFallback(world, mirror, definition.color, fallback);
+        weapon.cooldown = fallback.cooldown;
+        break;
+      }
       case 'orbit': {
         const spec = definition.orbit;
 

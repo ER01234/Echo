@@ -9,6 +9,9 @@ import type { Rarity } from './rarity';
 export const upgradeUi = {
   title: 'ВЫБЕРИ УЛУЧШЕНИЕ',
   hint: '1 / 2 / 3 ИЛИ КЛИК',
+  mutationTitle: 'ВЫБЕРИ МУТАЦИЮ',
+  mutationHint: 'МУТАЦИЯ · 1 / 2 / 3 ИЛИ КЛИК',
+  mutationLabel: 'МУТАЦИЯ',
   card: {
     width: 340,
     height: 320,

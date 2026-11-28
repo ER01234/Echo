@@ -1,11 +1,18 @@
 import type { WeaponDefinition, WeaponId } from '../data/weapons';
 import { weaponDefinitions } from '../data/weapons';
+import type { ProjectileWeaponDefinition } from '../data/weapons';
+import { mutationConfig } from '../data/mutations';
+import type { PaletteColor } from '../data/palette';
 import { playerLimits } from '../data/player';
 import { rollDamage } from './damage';
+import { spawnEffect } from './effects';
 import type { EnemyState } from './enemy';
 import { damageEnemy } from './enemy';
+import { hasMutation } from './mutations';
 import type { PlayerState } from './player';
 import { spawnProjectile } from './projectile';
+import { spawnPuddle } from './puddle';
+import { applyStatus } from './status';
 import { ensureSummons, updateSummons } from './summon';
 import type { EquippedWeapon } from './weapon-state';
 import { createWeaponState } from './weapon-state';
@@ -67,6 +74,36 @@ function findNearestEnemy(world: World, player: PlayerState, range: number): Ene
   return best;
 }
 
+/** Nearest live enemy around an arbitrary point, skipping already hit targets. */
+function findNearestEnemyFrom(
+  world: World,
+  x: number,
+  y: number,
+  range: number,
+  exclude: ReadonlySet<number>,
+): EnemyState | null {
+  const rangeSquared = range * range;
+  let best: EnemyState | null = null;
+  let bestSquared = rangeSquared;
+
+  for (const enemy of world.enemies) {
+    if (!enemy.entity.active || exclude.has(enemy.entity.id)) {
+      continue;
+    }
+
+    const dx = enemy.entity.x - x;
+    const dy = enemy.entity.y - y;
+    const distanceSquared = dx * dx + dy * dy;
+
+    if (distanceSquared <= bestSquared) {
+      best = enemy;
+      bestSquared = distanceSquared;
+    }
+  }
+
+  return best;
+}
+
 function decay(timer: number, dt: number): number {
   const next = timer - dt;
 
@@ -95,6 +132,56 @@ export function orbitBladePositions(
   return positions;
 }
 
+/**
+ * Fire one volley of projectiles along a direction.
+ *
+ * `projectileCount` fans the shots into a narrow spread; the Echo Strike
+ * mutation calls the same helper a second time with an echo-coloured override.
+ * Returns how many projectiles were actually spawned (the pool may be full).
+ */
+function fireProjectileVolley(
+  world: World,
+  player: PlayerState,
+  definition: ProjectileWeaponDefinition,
+  dirX: number,
+  dirY: number,
+  count: number,
+  amount: number,
+  color: PaletteColor = definition.color,
+  angleOffset = 0,
+): number {
+  const baseAngle = Math.atan2(dirY, dirX) + angleOffset;
+  const spread = 0.09;
+  const start = -((count - 1) * spread) / 2;
+  let spawned = 0;
+
+  for (let index = 0; index < count; index += 1) {
+    const angle = baseAngle + start + index * spread;
+    const projectile = spawnProjectile(world, {
+      x: player.entity.x + Math.cos(angle) * (player.entity.radius + definition.projectileRadius),
+      y: player.entity.y + Math.sin(angle) * (player.entity.radius + definition.projectileRadius),
+      dirX: Math.cos(angle),
+      dirY: Math.sin(angle),
+      speed: definition.projectileSpeed,
+      radius: definition.projectileRadius,
+      damage: amount,
+      lifetime: definition.projectileLifetime,
+      pierce: player.stats.get('pierce'),
+      tags: [definition.tag],
+      color,
+      onHitStatus: definition.onHitStatus,
+      explosion: definition.explosion,
+      puddle: definition.puddle,
+    });
+
+    if (projectile !== null) {
+      spawned += 1;
+    }
+  }
+
+  return spawned;
+}
+
 function updateProjectileWeapon(world: World, player: PlayerState, weapon: EquippedWeapon): void {
   const definition: WeaponDefinition = weaponDefinitions[weapon.id];
 
@@ -120,28 +207,145 @@ function updateProjectileWeapon(world: World, player: PlayerState, weapon: Equip
     return;
   }
 
+  const dirX = dx / distance;
+  const dirY = dy / distance;
+  const count = Math.max(1, Math.floor(player.stats.get('projectileCount')));
   const roll = rollDamage(player.stats, world.rng, definition.damageMultiplier);
-  const spawnOffset = player.entity.radius + definition.projectileRadius;
-  const projectile = spawnProjectile(world, {
-    x: player.entity.x + (dx / distance) * spawnOffset,
-    y: player.entity.y + (dy / distance) * spawnOffset,
-    dirX: dx / distance,
-    dirY: dy / distance,
-    speed: definition.projectileSpeed,
-    radius: definition.projectileRadius,
-    damage: roll.amount,
-    lifetime: definition.projectileLifetime,
-    pierce: player.stats.get('pierce'),
-    tags: [definition.tag],
-    color: definition.color,
-    onHitStatus: definition.onHitStatus,
-    explosion: definition.explosion,
-    puddle: definition.puddle,
-  });
+  const spawned = fireProjectileVolley(world, player, definition, dirX, dirY, count, roll.amount);
 
-  if (projectile !== null) {
+  player.attackCount += 1;
+
+  if (
+    spawned > 0 &&
+    hasMutation(player, 'echoStrike') &&
+    player.attackCount % mutationConfig.echoStrikeEvery === 0
+  ) {
+    fireProjectileVolley(world, player, definition, dirX, dirY, count, roll.amount, 'echo', 0.18);
+  }
+
+  if (spawned > 0) {
     weapon.cooldown =
       definition.cooldownMultiplier / Math.max(0.01, player.stats.get('attackSpeed'));
+  }
+}
+
+/** Chain Lightning: zap the nearest target, then jump to close neighbours. */
+function updateChainWeapon(world: World, player: PlayerState, weapon: EquippedWeapon): void {
+  const definition: WeaponDefinition = weaponDefinitions[weapon.id];
+
+  if (definition.kind !== 'chain') {
+    return;
+  }
+
+  if (weapon.cooldown > 0) {
+    return;
+  }
+
+  const first = findNearestEnemy(world, player, definition.aimRange);
+
+  if (first === null) {
+    return;
+  }
+
+  const spec = definition.chain;
+  const roll = rollDamage(player.stats, world.rng, definition.damageMultiplier);
+  const exclude = new Set<number>();
+  let current: EnemyState | null = first;
+  let amount = roll.amount;
+  let hits = 0;
+
+  while (current !== null && hits < spec.maxTargets) {
+    const targetId = current.entity.id;
+    const { x, y } = current.entity;
+
+    exclude.add(targetId);
+    hits += 1;
+
+    const dealt = damageEnemy(world, current.entity, amount, { tags: [definition.tag] });
+
+    if (dealt > 0) {
+      world.emit({
+        type: 'onHit',
+        sourceId: player.entity.id,
+        targetId,
+        amount: dealt,
+        tags: [definition.tag],
+        x,
+        y,
+      });
+    }
+
+    spawnEffect(world, {
+      x,
+      y,
+      radius: current.entity.radius + 12,
+      color: definition.color,
+      duration: 0.2,
+    });
+
+    amount *= spec.falloff;
+    current = findNearestEnemyFrom(world, x, y, spec.jumpRange, exclude);
+  }
+
+  if (hits > 0) {
+    weapon.cooldown =
+      definition.cooldownMultiplier / Math.max(0.01, player.stats.get('attackSpeed'));
+  }
+}
+
+/** Fire Trail: drop a burning puddle after every few pixels of movement. */
+function updateTrailWeapon(world: World, player: PlayerState, weapon: EquippedWeapon): void {
+  const definition: WeaponDefinition = weaponDefinitions[weapon.id];
+
+  if (definition.kind !== 'trail') {
+    return;
+  }
+
+  const speed = Math.hypot(player.entity.vx, player.entity.vy);
+
+  weapon.distance += speed * world.fixedStep;
+
+  if (weapon.cooldown > 0 || weapon.distance < definition.trail.minStepDistance) {
+    return;
+  }
+
+  spawnPuddle(world, player.entity.x, player.entity.y, definition.trail, [definition.tag]);
+  weapon.distance = 0;
+  weapon.cooldown = definition.trail.dropInterval;
+}
+
+/** Poison Cloud: keep applying the aura status to enemies around the player. */
+function updateAuraWeapon(world: World, player: PlayerState, weapon: EquippedWeapon): void {
+  const definition: WeaponDefinition = weaponDefinitions[weapon.id];
+
+  if (definition.kind !== 'aura') {
+    return;
+  }
+
+  if (weapon.cooldown > 0) {
+    return;
+  }
+
+  const spec = definition.aura;
+  const radiusSquared = spec.radius * spec.radius;
+  let applied = 0;
+
+  for (const enemy of world.enemies) {
+    if (!enemy.entity.active) {
+      continue;
+    }
+
+    const dx = enemy.entity.x - player.entity.x;
+    const dy = enemy.entity.y - player.entity.y;
+
+    if (dx * dx + dy * dy <= radiusSquared) {
+      applyStatus(world, enemy, spec.status, { tags: [definition.tag] });
+      applied += 1;
+    }
+  }
+
+  if (applied > 0) {
+    weapon.cooldown = spec.tickInterval;
   }
 }
 
@@ -248,6 +452,15 @@ export function updateWeapons(world: World): void {
         break;
       case 'summon':
         updateSummonWeapon(world, player, weapon);
+        break;
+      case 'chain':
+        updateChainWeapon(world, player, weapon);
+        break;
+      case 'trail':
+        updateTrailWeapon(world, player, weapon);
+        break;
+      case 'aura':
+        updateAuraWeapon(world, player, weapon);
         break;
     }
   }

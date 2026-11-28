@@ -12,15 +12,18 @@ import type { StatusDefinition } from './statuses';
 import { isSynergyTrigger, synergyDefinitions } from './synergies';
 import type { SynergyDefinition } from './synergies';
 import { isContentTag } from './tags';
-import { isUpgradeKind, upgradeDefinitions } from './upgrades';
+import { isMutationEffect, isUpgradeKind, upgradeDefinitions } from './upgrades';
 import type { UpgradeDefinition } from './upgrades';
 import { weaponDefinitions, isWeaponKind } from './weapons';
 import type {
+  AuraSpec,
+  ChainSpec,
   ExplosionSpec,
   OrbitSpec,
   ProjectileWeaponDefinition,
   PuddleSpec,
   SummonSpec,
+  TrailSpec,
   WeaponDefinition,
 } from './weapons';
 
@@ -398,6 +401,26 @@ function checkUpgrade(issues: ContentIssue[], path: string, upgrade: UpgradeDefi
 
     checkModifier(issues, itemPath, modifier as StatModifierSpec);
   });
+
+  if (upgrade.effect !== undefined) {
+    if (!isMutationEffect(upgrade.effect)) {
+      issues.push({
+        path: `${path}.effect`,
+        message: `unknown mutation effect ${String(upgrade.effect)}`,
+      });
+    }
+
+    if (upgrade.kind !== 'mutation') {
+      issues.push({ path: `${path}.effect`, message: 'only mutations carry an effect' });
+    }
+  }
+
+  if (upgrade.kind === 'mutation' && upgrade.effect === undefined && modifiers.length === 0) {
+    issues.push({
+      path: `${path}.modifiers`,
+      message: 'a mutation needs modifiers or an effect',
+    });
+  }
 }
 
 function checkExplosion(issues: ContentIssue[], path: string, spec: ExplosionSpec): void {
@@ -507,6 +530,33 @@ function checkProjectileWeapon(
   }
 }
 
+function checkChain(issues: ContentIssue[], path: string, spec: ChainSpec): void {
+  checkNumber(issues, `${path}.jumpRange`, spec.jumpRange, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.maxTargets`, spec.maxTargets, { min: 1, integer: true });
+  checkNumber(issues, `${path}.falloff`, spec.falloff, { min: 0, max: 1 });
+}
+
+function checkTrail(issues: ContentIssue[], path: string, spec: TrailSpec): void {
+  checkNumber(issues, `${path}.radius`, spec.radius, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.duration`, spec.duration, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.tickInterval`, spec.tickInterval, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.dropInterval`, spec.dropInterval, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.minStepDistance`, spec.minStepDistance, { min: 0 });
+
+  if (!isStatusId(spec.status)) {
+    issues.push({ path: `${path}.status`, message: `unknown status ${String(spec.status)}` });
+  }
+}
+
+function checkAura(issues: ContentIssue[], path: string, spec: AuraSpec): void {
+  checkNumber(issues, `${path}.radius`, spec.radius, { min: 0, exclusiveMin: true });
+  checkNumber(issues, `${path}.tickInterval`, spec.tickInterval, { min: 0, exclusiveMin: true });
+
+  if (!isStatusId(spec.status)) {
+    issues.push({ path: `${path}.status`, message: `unknown status ${String(spec.status)}` });
+  }
+}
+
 function checkWeapon(issues: ContentIssue[], path: string, weapon: WeaponDefinition): void {
   checkText(issues, `${path}.name`, weapon.name);
   checkText(issues, `${path}.description`, weapon.description);
@@ -543,6 +593,15 @@ function checkWeapon(issues: ContentIssue[], path: string, weapon: WeaponDefinit
       break;
     case 'summon':
       checkSummon(issues, `${path}.summon`, weapon.summon);
+      break;
+    case 'chain':
+      checkChain(issues, `${path}.chain`, weapon.chain);
+      break;
+    case 'trail':
+      checkTrail(issues, `${path}.trail`, weapon.trail);
+      break;
+    case 'aura':
+      checkAura(issues, `${path}.aura`, weapon.aura);
       break;
   }
 }

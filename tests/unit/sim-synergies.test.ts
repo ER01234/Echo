@@ -191,4 +191,112 @@ describe('synergy effects', () => {
 
     expect(hasStatus(nearby, 'poison')).toBe(false);
   });
+
+  it('stormGuard shocks and damages the area on a dash', () => {
+    const { world, player } = setupFor('stormGuard');
+    const nearby = spawnAt(world, player.entity.x + 40, player.entity.y);
+
+    world.step({ moveX: 0, moveY: 0, dash: true });
+
+    expect(nearby.entity.hp).toBeLessThan(100);
+    expect(hasStatus(nearby, 'shock')).toBe(true);
+  });
+
+  it('venomBolt poisons enemies hit by lightning', () => {
+    const { world, player } = setupFor('venomBolt');
+    const target = spawnAt(world, 900, 600);
+
+    world.emit({
+      type: 'onHit',
+      sourceId: player.entity.id,
+      targetId: target.entity.id,
+      amount: 1,
+      tags: ['lightning'],
+      x: target.entity.x,
+      y: target.entity.y,
+    });
+
+    expect(hasStatus(target, 'poison')).toBe(true);
+  });
+
+  it('chargedMist shocks the area when a poisoned enemy dies', () => {
+    const { world } = setupFor('chargedMist');
+    const source = spawnAt(world, 900, 600, 1);
+    const nearby = spawnAt(world, 930, 600);
+
+    applyStatus(world, source, 'poison');
+    damageEnemy(world, source.entity, 10);
+
+    expect(hasStatus(nearby, 'shock')).toBe(true);
+  });
+
+  it('guardianCall damages around a spirit hit', () => {
+    const { world, player } = setupFor('guardianCall');
+    const target = spawnAt(world, 900, 600);
+    const nearby = spawnAt(world, 930, 600);
+
+    world.emit({
+      type: 'onHit',
+      sourceId: player.entity.id,
+      targetId: target.entity.id,
+      amount: 1,
+      tags: ['summon'],
+      x: target.entity.x,
+      y: target.entity.y,
+    });
+
+    expect(nearby.entity.hp).toBeLessThan(100);
+  });
+
+  it('burningGuard burns enemies hit by orbit blades', () => {
+    const { world, player } = setupFor('burningGuard');
+    const target = spawnAt(world, 900, 600);
+
+    world.emit({
+      type: 'onHit',
+      sourceId: player.entity.id,
+      targetId: target.entity.id,
+      amount: 1,
+      tags: ['guard'],
+      x: target.entity.x,
+      y: target.entity.y,
+    });
+
+    expect(hasStatus(target, 'burning')).toBe(true);
+  });
+
+  it('toxicSpirit poisons enemies hit by a spirit', () => {
+    const { world, player } = setupFor('toxicSpirit');
+    const target = spawnAt(world, 900, 600);
+
+    world.emit({
+      type: 'onHit',
+      sourceId: player.entity.id,
+      targetId: target.entity.id,
+      amount: 1,
+      tags: ['summon'],
+      x: target.entity.x,
+      y: target.entity.y,
+    });
+
+    expect(hasStatus(target, 'poison')).toBe(true);
+  });
+
+  it('poisonAegis poisons the area around a guard hit', () => {
+    const { world, player } = setupFor('poisonAegis');
+    const target = spawnAt(world, 900, 600);
+    const nearby = spawnAt(world, 930, 600);
+
+    world.emit({
+      type: 'onHit',
+      sourceId: player.entity.id,
+      targetId: target.entity.id,
+      amount: 1,
+      tags: ['guard'],
+      x: target.entity.x,
+      y: target.entity.y,
+    });
+
+    expect(hasStatus(nearby, 'poison')).toBe(true);
+  });
 });

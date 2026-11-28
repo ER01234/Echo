@@ -1,5 +1,6 @@
 import { portalDefinitions } from '../data/portals';
 import type { PortalDefinition, PortalType } from '../data/portals';
+import { hasMutation } from './mutations';
 import type { PlayerState } from './player';
 import { Rng } from './rng';
 import { roomIndexInBiome, runStructure } from './run';
@@ -66,6 +67,10 @@ export function applyPortalReward(
     case 'upgrade':
       return;
     case 'heal':
+      if (hasMutation(player, 'bloodPact')) {
+        return;
+      }
+
       player.entity.hp = Math.min(player.entity.maxHp, player.entity.hp + reward);
       return;
     case 'shards':

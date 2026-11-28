@@ -1,8 +1,9 @@
 import { rarityLuckTiers, rarityWeights, rarities } from '../data/rarity';
 import type { Rarity } from '../data/rarity';
 import { upgradeChoiceConfig } from '../data/upgrade-choice';
-import { upgradeDefinitions, upgradeModifiers } from '../data/upgrades';
+import { upgradeModifiers, upgradesOfKind } from '../data/upgrades';
 import type { UpgradeDefinition } from '../data/upgrades';
+import { hasMutation } from './mutations';
 import type { PlayerState } from './player';
 import { Rng } from './rng';
 
@@ -121,7 +122,7 @@ export function createUpgradeChoice(
   seed: number,
   roomIndex: number,
   luck: number,
-  pool: readonly UpgradeDefinition[] = Object.values(upgradeDefinitions),
+  pool: readonly UpgradeDefinition[] = upgradesOfKind('passive'),
   count: number = upgradeChoiceConfig.cards,
 ): UpgradeDefinition[] {
   if (!Number.isFinite(seed)) {
@@ -155,7 +156,9 @@ export function applyUpgrade(player: PlayerState, upgrade: UpgradeDefinition): v
   const afterMaxHp = player.stats.get('maxHp');
   player.entity.maxHp = afterMaxHp;
 
-  if (afterMaxHp > beforeMaxHp) {
+  // Blood Pact trades normal healing for kills; a max-HP pick still raises the
+  // cap and the current HP stays where it is.
+  if (!hasMutation(player, 'bloodPact') && afterMaxHp > beforeMaxHp) {
     player.entity.hp = Math.min(afterMaxHp, player.entity.hp + (afterMaxHp - beforeMaxHp));
   } else {
     player.entity.hp = Math.min(player.entity.hp, afterMaxHp);

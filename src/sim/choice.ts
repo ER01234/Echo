@@ -1,7 +1,8 @@
 import { playerLimits } from '../data/player';
+import { mutationConfig, mutationList } from '../data/mutations';
 import type { Rarity } from '../data/rarity';
 import type { ContentTag } from '../data/tags';
-import { upgradeDefinitions } from '../data/upgrades';
+import { upgradesOfKind } from '../data/upgrades';
 import type { UpgradeDefinition } from '../data/upgrades';
 import { weaponDefinitions } from '../data/weapons';
 import type { WeaponDefinition, WeaponId } from '../data/weapons';
@@ -11,6 +12,8 @@ import { createUpgradeChoice } from './upgrade';
 
 const WEAPON_SEED_STRIDE = 15485863;
 const WEAPON_SEED_SALT = 0x27d4eb2f;
+const MUTATION_SEED_STRIDE = 32452843;
+const MUTATION_SEED_SALT = 0x165667b1;
 const UINT32 = 0x100000000;
 
 export interface UpgradeChoiceCard {
@@ -92,7 +95,7 @@ export function createRoomChoice(
   const upgradeCount = weapon === null ? count : Math.max(0, count - 1);
   const upgrades =
     upgradeCount > 0
-      ? createUpgradeChoice(seed, roomIndex, luck, Object.values(upgradeDefinitions), upgradeCount)
+      ? createUpgradeChoice(seed, roomIndex, luck, upgradesOfKind('passive'), upgradeCount)
       : [];
 
   const cards: ChoiceCard[] = upgrades.map(upgradeCard);
@@ -102,4 +105,41 @@ export function createRoomChoice(
   }
 
   return cards;
+}
+
+/**
+ * Roll the three mutation cards offered at the end of a biome.
+ *
+ * Mutations already owned are excluded, the roll is deterministic per seed and
+ * room, and an exhausted pool simply returns fewer cards. `GameScene` shows the
+ * screen only while the player is below `mutationConfig.maxPerRun`.
+ */
+export function createMutationChoice(
+  seed: number,
+  roomIndex: number,
+  player: PlayerState,
+  count: number = mutationConfig.cards,
+): UpgradeDefinition[] {
+  if (!Number.isFinite(seed)) {
+    throw new Error(`Mutation choice seed must be finite, got ${seed}`);
+  }
+
+  if (!Number.isInteger(roomIndex) || roomIndex < 0) {
+    throw new Error(`Mutation room index must be a non-negative integer, got ${roomIndex}`);
+  }
+
+  if (!Number.isInteger(count) || count <= 0) {
+    throw new Error(`Mutation choice count must be a positive integer, got ${count}`);
+  }
+
+  const owned = new Set(player.upgrades);
+  const available = mutationList().filter((mutation) => !owned.has(mutation.id));
+
+  if (available.length === 0) {
+    return [];
+  }
+
+  const rng = new Rng((seed + roomIndex * MUTATION_SEED_STRIDE + MUTATION_SEED_SALT) % UINT32);
+
+  return rng.shuffle(available).slice(0, Math.min(count, available.length));
 }

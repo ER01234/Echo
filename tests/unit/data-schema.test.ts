@@ -153,12 +153,14 @@ describe('content database', () => {
     expect(Object.keys(contentDatabase.biomes).length).toBeGreaterThan(0);
   });
 
-  it('ships twenty passives and eight synergies', () => {
-    expect(Object.keys(upgradeDefinitions)).toHaveLength(20);
-    expect(Object.keys(synergyDefinitions)).toHaveLength(8);
-    expect(Object.values(upgradeDefinitions).every((upgrade) => upgrade.kind === 'passive')).toBe(
-      true,
-    );
+  it('ships twenty-eight passives, ten mutations and fifteen synergies', () => {
+    const upgrades = Object.values(upgradeDefinitions);
+    const passives = upgrades.filter((upgrade) => upgrade.kind === 'passive');
+    const mutations = upgrades.filter((upgrade) => upgrade.kind === 'mutation');
+
+    expect(passives).toHaveLength(28);
+    expect(mutations).toHaveLength(10);
+    expect(Object.keys(synergyDefinitions)).toHaveLength(15);
   });
 
   it('passes validation with the shipped data', () => {

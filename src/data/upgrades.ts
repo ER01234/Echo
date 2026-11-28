@@ -12,6 +12,18 @@ export function isUpgradeKind(value: unknown): value is UpgradeKind {
 }
 
 /**
+ * Signature mutation behaviours implemented by `sim/mutations.ts` and the
+ * weapon/mutation hooks. A mutation may carry an effect, modifiers, or both.
+ */
+export const mutationEffects = ['echoStrike', 'bloodPact', 'emberTrail', 'vampirism'] as const;
+
+export type MutationEffect = (typeof mutationEffects)[number];
+
+export function isMutationEffect(value: unknown): value is MutationEffect {
+  return typeof value === 'string' && (mutationEffects as readonly string[]).includes(value);
+}
+
+/**
  * One upgrade offered after a room or sold at the Staging Ground.
  *
  * `modifiers` are authored without a source: `upgradeModifiers()` stamps the
@@ -31,6 +43,8 @@ export interface UpgradeDefinition {
   /** Player-facing one-liner shown on the choice screen. */
   readonly description: string;
   readonly modifiers: readonly StatModifierSpec[];
+  /** Signature behaviour; only mutations may carry one. */
+  readonly effect?: MutationEffect;
 }
 
 export const upgradeDefinitions = {
@@ -214,6 +228,193 @@ export const upgradeDefinitions = {
     description: '-25% к перезарядке рывка',
     modifiers: [{ stat: 'dashCooldown', kind: 'addPct', value: -0.25 }],
   },
+  twinShot: {
+    id: 'twinShot',
+    name: 'Парный выстрел',
+    kind: 'passive',
+    rarity: 'epic',
+    tags: [],
+    description: '+1 снаряд у оружия со снарядами',
+    modifiers: [{ stat: 'projectileCount', kind: 'flat', value: 1 }],
+  },
+  heavyHands: {
+    id: 'heavyHands',
+    name: 'Тяжёлая рука',
+    kind: 'passive',
+    rarity: 'rare',
+    tags: [],
+    description: '+20% к урону критических ударов',
+    modifiers: [{ stat: 'critMult', kind: 'addPct', value: 0.2 }],
+  },
+  fleetFoot: {
+    id: 'fleetFoot',
+    name: 'Быстрый бег',
+    kind: 'passive',
+    rarity: 'common',
+    tags: ['guard'],
+    description: '+10% к скорости движения',
+    modifiers: [{ stat: 'moveSpeed', kind: 'addPct', value: 0.1 }],
+  },
+  sharpSenses: {
+    id: 'sharpSenses',
+    name: 'Острые чувства',
+    kind: 'passive',
+    rarity: 'common',
+    tags: [],
+    description: '+4% к шансу критического удара',
+    modifiers: [{ stat: 'critChance', kind: 'flat', value: 0.04 }],
+  },
+  stormChaser: {
+    id: 'stormChaser',
+    name: 'Гончая бури',
+    kind: 'passive',
+    rarity: 'rare',
+    tags: ['lightning'],
+    description: '+0.1 удачи: редкие улучшения выпадают чаще',
+    modifiers: [{ stat: 'luck', kind: 'flat', value: 0.1 }],
+  },
+  emberStep: {
+    id: 'emberStep',
+    name: 'Огненный шаг',
+    kind: 'passive',
+    rarity: 'rare',
+    tags: ['fire'],
+    description: '-15% к перезарядке рывка',
+    modifiers: [{ stat: 'dashCooldown', kind: 'addPct', value: -0.15 }],
+  },
+  toxicFortune: {
+    id: 'toxicFortune',
+    name: 'Ядовитая удача',
+    kind: 'passive',
+    rarity: 'common',
+    tags: ['poison'],
+    description: '+0.05 удачи: редкие улучшения выпадают чаще',
+    modifiers: [{ stat: 'luck', kind: 'flat', value: 0.05 }],
+  },
+  ironWill: {
+    id: 'ironWill',
+    name: 'Железная воля',
+    kind: 'passive',
+    rarity: 'epic',
+    tags: ['guard'],
+    description: '+12 к максимуму HP и +6% к скорости атаки',
+    modifiers: [
+      { stat: 'maxHp', kind: 'flat', value: 12 },
+      { stat: 'attackSpeed', kind: 'addPct', value: 0.06 },
+    ],
+  },
+  glassCannon: {
+    id: 'glassCannon',
+    name: 'Стеклянная пушка',
+    kind: 'mutation',
+    rarity: 'legendary',
+    tags: [],
+    description: 'Урон ×2, максимум HP ×0.5',
+    modifiers: [
+      { stat: 'damage', kind: 'mult', value: 2 },
+      { stat: 'maxHp', kind: 'mult', value: 0.5 },
+    ],
+  },
+  swarm: {
+    id: 'swarm',
+    name: 'Рой',
+    kind: 'mutation',
+    rarity: 'epic',
+    tags: [],
+    description: '+3 снаряда, но каждый наносит 60% урона',
+    modifiers: [
+      { stat: 'projectileCount', kind: 'flat', value: 3 },
+      { stat: 'damage', kind: 'mult', value: 0.6 },
+    ],
+  },
+  berserk: {
+    id: 'berserk',
+    name: 'Ярость',
+    kind: 'mutation',
+    rarity: 'epic',
+    tags: ['fire'],
+    description: '+50% к скорости атаки, максимум HP ×0.7',
+    modifiers: [
+      { stat: 'attackSpeed', kind: 'addPct', value: 0.5 },
+      { stat: 'maxHp', kind: 'mult', value: 0.7 },
+    ],
+  },
+  hoarder: {
+    id: 'hoarder',
+    name: 'Скряга',
+    kind: 'mutation',
+    rarity: 'rare',
+    tags: [],
+    description: '+150% к радиусу сбора осколков, -10% к скорости',
+    modifiers: [
+      { stat: 'pickupRadius', kind: 'addPct', value: 1.5 },
+      { stat: 'moveSpeed', kind: 'addPct', value: -0.1 },
+    ],
+  },
+  heavyStrike: {
+    id: 'heavyStrike',
+    name: 'Тяжёлый удар',
+    kind: 'mutation',
+    rarity: 'epic',
+    tags: [],
+    description: '+60% к урону крита, -15% к скорости атаки',
+    modifiers: [
+      { stat: 'critMult', kind: 'addPct', value: 0.6 },
+      { stat: 'attackSpeed', kind: 'addPct', value: -0.15 },
+    ],
+  },
+  iceShell: {
+    id: 'iceShell',
+    name: 'Ледяной панцирь',
+    kind: 'mutation',
+    rarity: 'epic',
+    tags: ['guard'],
+    description: '+40 к максимуму HP, -15% к скорости движения',
+    modifiers: [
+      { stat: 'maxHp', kind: 'flat', value: 40 },
+      { stat: 'moveSpeed', kind: 'addPct', value: -0.15 },
+    ],
+  },
+  echoStrike: {
+    id: 'echoStrike',
+    name: 'Эхо-удар',
+    kind: 'mutation',
+    rarity: 'legendary',
+    tags: ['lightning'],
+    description: 'Каждый пятый выстрел повторяется призрачным залпом',
+    modifiers: [],
+    effect: 'echoStrike',
+  },
+  bloodPact: {
+    id: 'bloodPact',
+    name: 'Кровавый договор',
+    kind: 'mutation',
+    rarity: 'legendary',
+    tags: ['poison'],
+    description: 'Убийства лечат на 2 HP, другое лечение не действует',
+    modifiers: [],
+    effect: 'bloodPact',
+  },
+  emberTrail: {
+    id: 'emberTrail',
+    name: 'Огненный след',
+    kind: 'mutation',
+    rarity: 'legendary',
+    tags: ['fire'],
+    description: 'Рывок оставляет горящую лужу',
+    modifiers: [],
+    effect: 'emberTrail',
+  },
+  vampirism: {
+    id: 'vampirism',
+    name: 'Вампиризм',
+    kind: 'mutation',
+    rarity: 'legendary',
+    tags: ['poison'],
+    description: 'Каждый десятый удар лечит на 1 HP',
+    modifiers: [],
+    effect: 'vampirism',
+  },
 } as const satisfies Record<string, UpgradeDefinition>;
 
 export type UpgradeId = keyof typeof upgradeDefinitions;
@@ -221,4 +422,9 @@ export type UpgradeId = keyof typeof upgradeDefinitions;
 /** Build `StatBlock`-ready modifiers owned by `upgrade`. */
 export function upgradeModifiers(upgrade: UpgradeDefinition): StatModifier[] {
   return upgrade.modifiers.map((modifier) => ({ ...modifier, source: upgrade.id }));
+}
+
+/** Every definition of one kind, in registry order. */
+export function upgradesOfKind(kind: UpgradeKind): UpgradeDefinition[] {
+  return Object.values(upgradeDefinitions).filter((upgrade) => upgrade.kind === kind);
 }

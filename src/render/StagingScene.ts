@@ -91,6 +91,7 @@ export class StagingScene extends Phaser.Scene {
   private state!: StagingState;
   private weaponIds: readonly WeaponId[] = [];
   private build: CarriedBuild = { upgradeIds: [], bossesDefeated: 0 };
+  private healBlocked = false;
   private nextRoomIndex: number | null = null;
   private nextBiomeId: BiomeId | null = null;
   private hpValue!: Phaser.GameObjects.Text;
@@ -120,6 +121,7 @@ export class StagingScene extends Phaser.Scene {
       metaNodes: data.metaNodes,
       bossesDefeated: data.bossesDefeated ?? 0,
     };
+    this.healBlocked = this.build.upgradeIds.includes('bloodPact');
     this.nextRoomIndex = data.nextRoomIndex ?? null;
     this.nextBiomeId =
       this.nextRoomIndex === null ? null : (data.nextBiomeId ?? biomeIdForRoom(this.nextRoomIndex));
@@ -329,6 +331,10 @@ export class StagingScene extends Phaser.Scene {
   }
 
   private rest(): void {
+    if (this.healBlocked) {
+      return;
+    }
+
     const before = this.state;
     const next = restAtStaging(before);
 
@@ -372,6 +378,11 @@ export class StagingScene extends Phaser.Scene {
 
     this.hpValue.setText(`${hp}/${maxHp}`);
     this.shardsValue.setText(String(this.state.shards));
+
+    if (this.healBlocked) {
+      this.restText.setText(stagingConfig.restBlocked).setColor(palette.muted);
+      return;
+    }
 
     if (this.state.rested) {
       this.restText.setText(stagingConfig.restUsed).setColor(palette.muted);
