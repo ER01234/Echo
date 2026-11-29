@@ -33,6 +33,7 @@ import type { OrbitWeaponDefinition, WeaponDefinition, WeaponId } from '../data/
 import { upgradeUi } from '../data/upgrade-ui';
 import type { PortalDefinition } from '../data/portals';
 import { resolveHubSelection } from '../meta/hub';
+import { memoryEchoPower, memoryRank } from '../meta/memory';
 import { recordBossDefeat } from '../meta/progress';
 import { loadSave, writeSave } from '../meta/save';
 import { metaRunBonuses } from '../meta/tree';
@@ -162,6 +163,8 @@ interface GameSceneData {
    * re-read the save; `undefined` falls back to the stored list.
    */
   readonly metaNodes?: readonly string[];
+  /** Bought "Deepen Memory" ranks; `undefined` reads the save. */
+  readonly memoryRanks?: number;
 }
 
 /**
@@ -188,6 +191,7 @@ export class GameScene extends Phaser.Scene {
   private music: MusicHandle | null = null;
   private runEcho: EchoSnapshot | null = null;
   private metaNodes: readonly string[] = [];
+  private memoryRanks = 0;
   private runBonuses: MetaRunBonuses = metaRunBonuses([]);
   private playerRing!: Phaser.GameObjects.Arc;
   private playerCore!: Phaser.GameObjects.Arc;
@@ -248,6 +252,7 @@ export class GameScene extends Phaser.Scene {
     this.bossesDefeated = clampBossesDefeated(data.bossesDefeated);
     this.runEcho = data.echo === undefined ? this.savedEcho() : data.echo;
     this.metaNodes = data.metaNodes ?? this.savedMetaNodes();
+    this.memoryRanks = data.memoryRanks ?? this.savedMemoryRanks();
     this.runBonuses = metaRunBonuses(this.metaNodes);
 
     const stats = data.stats ?? this.startingStats();
@@ -1063,6 +1068,14 @@ export class GameScene extends Phaser.Scene {
     return save.meta.purchasedNodes;
   }
 
+  /** Bought Memory ranks; also used when the scene is started directly. */
+  private savedMemoryRanks(): number {
+    const storage = createLocalStorageSaveStorage();
+    const { save } = loadSave(storage);
+
+    return memoryRank(save);
+  }
+
   /** Starting stats of the chosen character with the bought meta nodes applied. */
   private startingStats(): StatBlock {
     const stats = new StatBlock(characterBaseStats(this.characterId));
@@ -1103,7 +1116,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     const echo = spawnEcho(this.world, snapshot, {
-      powerBonus: this.runBonuses.echoPower,
+      powerBonus: this.runBonuses.echoPower + memoryEchoPower(this.memoryRanks),
       statModifiers: this.runBonuses.echoModifiers,
     });
 
@@ -1579,6 +1592,7 @@ export class GameScene extends Phaser.Scene {
       bossesDefeated: this.bossesDefeated,
       echo: this.runEcho,
       metaNodes: this.metaNodes,
+      memoryRanks: this.memoryRanks,
     });
   }
 
@@ -1659,10 +1673,13 @@ export class GameScene extends Phaser.Scene {
       tags: this.player.tags,
       echo: this.runEcho,
       metaNodes: this.metaNodes,
+      memoryRanks: this.memoryRanks,
       characterId: this.characterId,
       revivesLeft: this.player.revives,
       memoryGained: this.bossReward.memoryGained,
       unlockedCharacters: this.bossReward.unlocked,
+      withEcho: this.world.echo !== null,
+      resonance: this.world.resonance !== null,
       nextRoomIndex,
       bossesDefeated: this.bossesDefeated,
       clearedBiomeId: this.biomeId,
@@ -1696,6 +1713,8 @@ export class GameScene extends Phaser.Scene {
       revivesLeft: this.player.revives,
       memoryGained: this.bossReward.memoryGained,
       unlockedCharacters: this.bossReward.unlocked,
+      withEcho: this.world.echo !== null,
+      resonance: this.world.resonance !== null,
       hp: this.player.entity.hp,
       maxHp: this.player.entity.maxHp,
     });

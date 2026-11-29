@@ -62,7 +62,7 @@ const migrationChainToThree: SaveMigration[] = [
 
 describe('save schema data', () => {
   it('pins the current schema version and two distinct slots', () => {
-    expect(saveSchemaVersion).toBe(4);
+    expect(saveSchemaVersion).toBe(5);
     expect(saveKeys.primary).not.toBe(saveKeys.backup);
     expect(saveSources).toEqual(['primary', 'backup', 'default']);
     expect(saveDefaults).toEqual({ shards: 0, memory: 0 });
@@ -74,6 +74,8 @@ describe('save schema data', () => {
     expect(saveLimits.maxNodeIdLength).toBeGreaterThan(0);
     expect(saveLimits.maxRawLength).toBeGreaterThan(1_024);
     expect(saveLimits.maxMigrationSteps).toBeGreaterThan(0);
+    expect(saveLimits.maxProgressAchievements).toBeGreaterThanOrEqual(10);
+    expect(saveLimits.maxMemoryRanks).toBeGreaterThan(0);
   });
 
   it('creates a fresh default document on every call', () => {
@@ -516,15 +518,17 @@ describe('writeSave', () => {
 });
 
 describe('migrations', () => {
-  it('ships the Echo, hub and unlock migration steps', () => {
-    expect(saveMigrations).toHaveLength(3);
+  it('ships every migration step up to the current schema', () => {
+    expect(saveMigrations).toHaveLength(4);
     expect(saveMigrations[0].from).toBe(1);
     expect(saveMigrations[0].to).toBe(2);
     expect(saveMigrations[1].from).toBe(2);
     expect(saveMigrations[1].to).toBe(3);
     expect(saveMigrations[2].from).toBe(3);
     expect(saveMigrations[2].to).toBe(4);
-    expect(saveMigrations[2].to).toBe(saveSchemaVersion);
+    expect(saveMigrations[3].from).toBe(4);
+    expect(saveMigrations[3].to).toBe(5);
+    expect(saveMigrations[3].to).toBe(saveSchemaVersion);
   });
 
   it('migrates a v1 save by adding Echo slots, a default hub and unlock progress', () => {
@@ -738,10 +742,12 @@ describe('meta layer boundaries', () => {
 
   it('ships exactly the expected modules', () => {
     expect(metaSources).toEqual([
+      'achievements.ts',
       'altar.ts',
       'echo-preview.ts',
       'echo.ts',
       'hub.ts',
+      'memory.ts',
       'progress.ts',
       'reward.ts',
       'save.ts',

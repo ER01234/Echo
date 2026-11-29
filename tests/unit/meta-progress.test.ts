@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultCharacterId } from '../../src/data/characters';
+import { createDefaultProgress } from '../../src/data/save';
 import type { SaveData } from '../../src/data/save';
 import { resolveHubSelection } from '../../src/meta/hub';
 import {
@@ -163,8 +164,26 @@ describe('progress sanitizing and migration', () => {
       hub: { characterId: 'chronicler', selectedEchoAt: null, noEcho: false },
     });
 
-    expect(migrated?.progress).toEqual({ characters: [defaultCharacterId], bosses: [] });
+    expect(migrated?.progress).toEqual(createDefaultProgress());
     expect(migrated?.meta.memory).toBe(1);
+  });
+
+  it('adds achievements, runs and the Memory rank when migrating a v4 save', () => {
+    const migrated = migrateSave({
+      schemaVersion: 4,
+      meta: { shards: 10, memory: 2, purchasedNodes: [] },
+      echoes: [],
+      hub: { characterId: 'chronicler', selectedEchoAt: null, noEcho: false },
+      progress: { characters: ['chronicler', 'necromancer'], bosses: ['stoneGuardian'] },
+    });
+
+    expect(migrated?.progress).toEqual({
+      characters: ['chronicler', 'necromancer'],
+      bosses: ['stoneGuardian'],
+      achievements: [],
+      runs: 0,
+      memoryRanks: 0,
+    });
   });
 
   it('keeps progress across a save round trip', () => {
@@ -172,10 +191,19 @@ describe('progress sanitizing and migration', () => {
     const unlocked = purchaseCharacter(saveWithMemory(2), 'pyromancer').save;
 
     unlocked.meta.shards = 42;
+    unlocked.progress.achievements = ['firstBoss', 'echoAlly'];
+    unlocked.progress.runs = 7;
+    unlocked.progress.memoryRanks = 1;
 
     expect(writeSave(storage, unlocked)).toBe(true);
-    expect(loadSave(storage).save.progress.characters).toContain('pyromancer');
-    expect(loadSave(storage).save.meta.shards).toBe(42);
+
+    const loaded = loadSave(storage).save;
+
+    expect(loaded.progress.characters).toContain('pyromancer');
+    expect(loaded.meta.shards).toBe(42);
+    expect(loaded.progress.achievements).toEqual(['firstBoss', 'echoAlly']);
+    expect(loaded.progress.runs).toBe(7);
+    expect(loaded.progress.memoryRanks).toBe(1);
   });
 });
 

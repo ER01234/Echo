@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { gameConfig } from './data/game-config';
 import { SceneKey, sceneOrder } from './data/scenes';
 import { AltarScene } from './render/AltarScene';
+import { ArchiveScene } from './render/ArchiveScene';
 import { BootScene } from './render/BootScene';
 import { GameScene } from './render/GameScene';
 import { HubScene } from './render/HubScene';
@@ -15,6 +16,7 @@ const sceneClasses = {
   [SceneKey.Boot]: BootScene,
   [SceneKey.Hub]: HubScene,
   [SceneKey.Meta]: MetaScene,
+  [SceneKey.Archive]: ArchiveScene,
   [SceneKey.Altar]: AltarScene,
   [SceneKey.Game]: GameScene,
   [SceneKey.RunEnd]: RunEndScene,

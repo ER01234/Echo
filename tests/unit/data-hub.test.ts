@@ -115,6 +115,8 @@ describe('hub layout', () => {
       hubConfig.startKey,
       hubConfig.treeLabel,
       hubConfig.treeKey,
+      hubConfig.archiveLabel,
+      hubConfig.archiveKey,
       hubConfig.altarLabel,
       hubConfig.altarKey,
       hubConfig.hint,
@@ -147,6 +149,8 @@ describe('hub layout', () => {
     const echoBottom = layout.echoTop + layout.echoHeight;
     const buttonTop = layout.buttonY - layout.buttonHeight / 2;
     const buttonBottom = layout.buttonY + layout.buttonHeight / 2;
+    const secondaryTop = layout.secondaryY - layout.secondaryHeight / 2;
+    const secondaryBottom = layout.secondaryY + layout.secondaryHeight / 2;
 
     expect(layout.characterTop).toBeGreaterThan(layout.dividerY);
     expect(characterBottom).toBeLessThan(layout.echoTop);
@@ -154,9 +158,10 @@ describe('hub layout', () => {
     expect(layout.echoHintY).toBeLessThan(layout.firstNodeHintY);
     expect(layout.firstNodeHintY).toBeLessThan(buttonTop);
     expect(layout.echoHintY).toBeLessThan(buttonTop);
-    expect(buttonBottom).toBeLessThan(layout.hintY);
-    expect(layout.hintY).toBeLessThan(layout.statusY);
-    expect(layout.statusY).toBeLessThan(gameConfig.height);
+    expect(buttonBottom).toBeLessThan(secondaryTop);
+    expect(secondaryBottom).toBeLessThan(layout.statusY);
+    expect(layout.statusY).toBeLessThan(layout.hintY);
+    expect(layout.hintY).toBeLessThan(gameConfig.height);
   });
 
   it('leaves room for wrapped text inside a card', () => {
@@ -165,21 +170,18 @@ describe('hub layout', () => {
     expect(hubConfig.layout.cardBodyOffset).toBeLessThan(hubConfig.layout.echoHeight);
   });
 
-  it('places the tree button clear of the launch button', () => {
+  it('places the tree, archive and altar buttons in one clear row', () => {
     const layout = hubConfig.layout;
-    const treeRight = layout.treeButtonX + layout.treeButtonWidth / 2;
-    const launchLeft = gameConfig.width / 2 - layout.buttonWidth / 2;
+    const centers = [layout.treeButtonX, layout.archiveButtonX, layout.altarButtonX];
+    const left = (center: number): number => center - layout.secondaryWidth / 2;
+    const right = (center: number): number => center + layout.secondaryWidth / 2;
 
-    expect(treeRight).toBeLessThan(launchLeft);
-  });
+    expect(left(centers[0] ?? 0)).toBeGreaterThanOrEqual(layout.dividerLeft);
 
-  it('places the altar button clear of the launch button and the canvas edge', () => {
-    const layout = hubConfig.layout;
-    const altarLeft = layout.altarButtonX - layout.altarButtonWidth / 2;
-    const altarRight = layout.altarButtonX + layout.altarButtonWidth / 2;
-    const launchRight = gameConfig.width / 2 + layout.buttonWidth / 2;
+    for (let index = 0; index < centers.length - 1; index += 1) {
+      expect(right(centers[index] ?? 0)).toBeLessThan(left(centers[index + 1] ?? 0));
+    }
 
-    expect(altarLeft).toBeGreaterThan(launchRight);
-    expect(altarRight).toBeLessThanOrEqual(layout.dividerRight);
+    expect(right(centers[centers.length - 1] ?? 0)).toBeLessThanOrEqual(layout.dividerRight);
   });
 });

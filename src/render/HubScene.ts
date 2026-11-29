@@ -70,6 +70,7 @@ export class HubScene extends Phaser.Scene {
   private echoKeys: Phaser.Input.Keyboard.Key[] = [];
   private launchKeys: Phaser.Input.Keyboard.Key[] = [];
   private treeKey!: Phaser.Input.Keyboard.Key;
+  private archiveKey!: Phaser.Input.Keyboard.Key;
   private altarKey!: Phaser.Input.Keyboard.Key;
   private launching = false;
 
@@ -123,6 +124,10 @@ export class HubScene extends Phaser.Scene {
 
     if (Phaser.Input.Keyboard.JustDown(this.treeKey)) {
       this.openTree();
+    }
+
+    if (Phaser.Input.Keyboard.JustDown(this.archiveKey)) {
+      this.openArchive();
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.altarKey)) {
@@ -441,53 +446,24 @@ export class HubScene extends Phaser.Scene {
       palette.echo,
     ).setOrigin(0.5);
 
-    const tree = this.add
-      .rectangle(
-        layout.treeButtonX,
-        layout.buttonY,
-        layout.treeButtonWidth,
-        layout.buttonHeight,
-        toColor(palette.resonance),
-        0.1,
-      )
-      .setStrokeStyle(2, toColor(palette.resonance))
-      .setInteractive({ useHandCursor: true });
-
-    tree.on('pointerover', () => tree.setFillStyle(toColor(palette.resonance), 0.2));
-    tree.on('pointerout', () => tree.setFillStyle(toColor(palette.resonance), 0.1));
-    tree.on('pointerdown', () => this.openTree());
-
-    this.text(
+    this.createSecondaryButton(
       layout.treeButtonX,
-      layout.buttonY,
       `${hubConfig.treeLabel} [${hubConfig.treeKey}]`,
-      sizes.status,
       palette.resonance,
-    ).setOrigin(0.5);
-
-    const altar = this.add
-      .rectangle(
-        layout.altarButtonX,
-        layout.buttonY,
-        layout.altarButtonWidth,
-        layout.buttonHeight,
-        toColor(palette.shard),
-        0.1,
-      )
-      .setStrokeStyle(2, toColor(palette.shard))
-      .setInteractive({ useHandCursor: true });
-
-    altar.on('pointerover', () => altar.setFillStyle(toColor(palette.shard), 0.2));
-    altar.on('pointerout', () => altar.setFillStyle(toColor(palette.shard), 0.1));
-    altar.on('pointerdown', () => this.openAltar());
-
-    this.text(
+      () => this.openTree(),
+    );
+    this.createSecondaryButton(
+      layout.archiveButtonX,
+      `${hubConfig.archiveLabel} [${hubConfig.archiveKey}]`,
+      palette.echo,
+      () => this.openArchive(),
+    );
+    this.createSecondaryButton(
       layout.altarButtonX,
-      layout.buttonY,
       `${hubConfig.altarLabel} [${hubConfig.altarKey}]`,
-      sizes.status,
       palette.shard,
-    ).setOrigin(0.5);
+      () => this.openAltar(),
+    );
 
     this.text(centerX, layout.hintY, hubConfig.hint, sizes.hint, palette.muted).setOrigin(0.5);
 
@@ -516,6 +492,22 @@ export class HubScene extends Phaser.Scene {
     );
   }
 
+  /** One button of the secondary row under the primary start button. */
+  private createSecondaryButton(x: number, label: string, color: string, action: () => void): void {
+    const { layout, sizes } = hubConfig;
+    const fill = toColor(color);
+    const frame = this.add
+      .rectangle(x, layout.secondaryY, layout.secondaryWidth, layout.secondaryHeight, fill, 0.1)
+      .setStrokeStyle(2, fill)
+      .setInteractive({ useHandCursor: true });
+
+    frame.on('pointerover', () => frame.setFillStyle(fill, 0.2));
+    frame.on('pointerout', () => frame.setFillStyle(fill, 0.1));
+    frame.on('pointerdown', action);
+
+    this.text(x, layout.secondaryY, label, sizes.status, color).setOrigin(0.5);
+  }
+
   private bindKeys(): void {
     const keyboard = this.input.keyboard;
 
@@ -536,6 +528,7 @@ export class HubScene extends Phaser.Scene {
       keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER),
     ];
     this.treeKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.T);
+    this.archiveKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C);
     this.altarKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A);
   }
 
@@ -547,6 +540,16 @@ export class HubScene extends Phaser.Scene {
 
     this.launching = true;
     this.scene.start(SceneKey.Meta, {});
+  }
+
+  /** Open the archive of achievements and the Memory rank purchase. */
+  private openArchive(): void {
+    if (this.launching) {
+      return;
+    }
+
+    this.launching = true;
+    this.scene.start(SceneKey.Archive, {});
   }
 
   /** Open the Altar, where spare Echoes are melted into shards. */
@@ -688,7 +691,11 @@ export class HubScene extends Phaser.Scene {
       console.warn('[hub] storage is unavailable; the pick applies to this run only');
     }
 
-    this.scene.start(SceneKey.Game, { echo, characterId: this.characterId });
+    this.scene.start(SceneKey.Game, {
+      echo,
+      characterId: this.characterId,
+      memoryRanks: this.save.progress.memoryRanks,
+    });
   }
 }
 

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import type { AchievementDefinition } from '../data/achievements';
 import { biomeDefinitions, biomeOrder } from '../data/biomes';
 import type { BiomeId } from '../data/biomes';
 import { characterDefinitions } from '../data/characters';
@@ -11,6 +12,10 @@ import { stagingConfig } from '../data/staging';
 import { uiFont } from '../data/typography';
 import { weaponDefinitions } from '../data/weapons';
 import type { WeaponId } from '../data/weapons';
+import { recordAchievements } from '../meta/achievements';
+import type { RunSummary } from '../meta/achievements';
+import { loadSave, writeSave } from '../meta/save';
+import { createLocalStorageSaveStorage } from '../meta/storage';
 import type { StatBlock } from '../sim/stat-block';
 import {
   biomeIdForRoom,
@@ -63,6 +68,8 @@ export interface StagingSceneData {
   readonly upgradeIds?: readonly string[];
   readonly echo?: EchoSnapshot | null;
   readonly metaNodes?: readonly string[];
+  /** Bought "Deepen Memory" ranks, carried into the next biome. */
+  readonly memoryRanks?: number;
   /** Character carried through the run; the next room keeps the same body. */
   readonly characterId?: CharacterId;
   /** Second Wind charges left when the player leaves this stop. */
@@ -71,6 +78,9 @@ export interface StagingSceneData {
   readonly memoryGained?: number;
   /** Characters unlocked by that boss kill. */
   readonly unlockedCharacters?: readonly CharacterId[];
+  /** Run facts used by the achievement check at this checkpoint. */
+  readonly withEcho?: boolean;
+  readonly resonance?: boolean;
   /** First room of the next biome; absent when the run is over. */
   readonly nextRoomIndex?: number;
   readonly bossesDefeated?: number;
@@ -86,11 +96,14 @@ interface CarriedBuild {
   readonly upgradeIds: readonly string[];
   readonly echo?: EchoSnapshot | null;
   readonly metaNodes?: readonly string[];
+  readonly memoryRanks?: number;
   readonly characterId?: CharacterId;
   readonly revivesLeft: number;
   readonly memoryGained: number;
   readonly unlockedCharacters: readonly CharacterId[];
   readonly bossesDefeated: number;
+  readonly withEcho: boolean;
+  readonly resonance: boolean;
 }
 
 /**
@@ -110,7 +123,11 @@ export class StagingScene extends Phaser.Scene {
     memoryGained: 0,
     unlockedCharacters: [],
     bossesDefeated: 0,
+    withEcho: false,
+    resonance: false,
   };
+  private achievementUnlocked: readonly AchievementDefinition[] = [];
+  private achievementMemory = 0;
   private healBlocked = false;
   private nextRoomIndex: number | null = null;
   private nextBiomeId: BiomeId | null = null;
@@ -139,16 +156,22 @@ export class StagingScene extends Phaser.Scene {
       upgradeIds: data.upgradeIds ?? [],
       echo: data.echo,
       metaNodes: data.metaNodes,
+      memoryRanks: data.memoryRanks,
       characterId: data.characterId,
       revivesLeft: data.revivesLeft ?? 0,
       memoryGained: data.memoryGained ?? 0,
       unlockedCharacters: data.unlockedCharacters ?? [],
       bossesDefeated: data.bossesDefeated ?? 0,
+      withEcho: data.withEcho === true,
+      resonance: data.resonance === true,
     };
     this.healBlocked = this.build.upgradeIds.includes('bloodPact');
     this.nextRoomIndex = data.nextRoomIndex ?? null;
     this.nextBiomeId =
       this.nextRoomIndex === null ? null : (data.nextBiomeId ?? biomeIdForRoom(this.nextRoomIndex));
+    this.achievementUnlocked = [];
+    this.achievementMemory = 0;
+    this.payAchievements();
 
     const clearedBiomeId = data.clearedBiomeId ?? 'ruins';
 
@@ -160,7 +183,11 @@ export class StagingScene extends Phaser.Scene {
       .text(width / 2, 174, this.bossDefeatedLabel(clearedBiomeId), MUTED_STYLE)
       .setOrigin(0.5);
 
-    if (this.build.memoryGained > 0 || this.build.unlockedCharacters.length > 0) {
+    if (
+      this.build.memoryGained > 0 ||
+      this.build.unlockedCharacters.length > 0 ||
+      this.achievementUnlocked.length > 0
+    ) {
       this.add
         .text(width / 2, 196, this.progressLabel(), {
           fontFamily: uiFont.stack,
@@ -225,12 +252,17 @@ export class StagingScene extends Phaser.Scene {
     return title === null ? '' : replaceTokens(stagingConfig.bossDefeatedTemplate, { name: title });
   }
 
-  /** "ПАМЯТЬ +1 · ОТКРЫТ: НЕКРОМАНТ", shown only on a first boss kill. */
+  /** "ПАМЯТЬ +1 · ДОСТИЖЕНИЯ +2 · ОТКРЫТ: НЕКРОМАНТ", only on fresh rewards. */
   private progressLabel(): string {
     const parts: string[] = [];
+    const memory = this.build.memoryGained + this.achievementMemory;
 
-    if (this.build.memoryGained > 0) {
-      parts.push(`${stagingConfig.memoryLabel} +${this.build.memoryGained}`);
+    if (memory > 0) {
+      parts.push(`${stagingConfig.memoryLabel} +${memory}`);
+    }
+
+    if (this.achievementUnlocked.length > 0) {
+      parts.push(`${stagingConfig.achievementsLabel} +${this.achievementUnlocked.length}`);
     }
 
     if (this.build.unlockedCharacters.length > 0) {
@@ -242,6 +274,39 @@ export class StagingScene extends Phaser.Scene {
     }
 
     return parts.join(stagingConfig.separator);
+  }
+
+  /**
+   * Pay achievements reached by this checkpoint.
+   *
+   * The boss kill already paid Memory and saved it. Achievements are checked
+   * here as well as on the run-end screen so leaving with `R` does not lose the
+   * first-boss or first-depth achievement. The check is idempotent and does not
+   * count a finished run; only the run-end screen does that.
+   */
+  private payAchievements(): void {
+    const storage = createLocalStorageSaveStorage();
+    const { save } = loadSave(storage);
+    const summary: RunSummary = {
+      roomIndex: this.nextRoomIndex === null ? 0 : Math.max(0, this.nextRoomIndex - 1),
+      bossesDefeated: this.build.bossesDefeated,
+      victory: false,
+      weaponIds: this.weaponIds,
+      upgradeIds: this.build.upgradeIds,
+      shards: this.state.shards,
+      withEcho: this.build.withEcho,
+      resonance: this.build.resonance,
+    };
+    const result = recordAchievements(save, summary, { countRun: false });
+
+    this.achievementUnlocked = result.unlocked;
+    this.achievementMemory = result.memoryGained;
+
+    if (result.changed && !writeSave(storage, result.save)) {
+      console.warn(
+        '[achievements] storage is unavailable; the payout applies to this session only',
+      );
+    }
   }
 
   private continueLabel(): string {
@@ -422,6 +487,7 @@ export class StagingScene extends Phaser.Scene {
       bossesDefeated: this.build.bossesDefeated,
       echo: this.build.echo,
       metaNodes: this.build.metaNodes,
+      memoryRanks: this.build.memoryRanks,
       characterId: this.build.characterId,
       revivesLeft: this.build.revivesLeft,
     });

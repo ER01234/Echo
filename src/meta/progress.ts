@@ -97,7 +97,7 @@ export function recordBossDefeat(save: SaveData, bossId: string): BossProgressRe
     save: {
       ...clean,
       meta: { ...clean.meta, memory },
-      progress: { characters, bosses },
+      progress: { ...clean.progress, characters, bosses },
     },
     memoryGained: firstKill && memory > clean.meta.memory ? 1 : 0,
     unlocked,

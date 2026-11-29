@@ -15,6 +15,7 @@ export const stagingConfig = {
   /** Reward line after the first kill of a boss. */
   memoryLabel: 'ПАМЯТЬ',
   unlockedLabel: 'ОТКРЫТ',
+  achievementsLabel: 'ДОСТИЖЕНИЯ',
   separator: ' · ',
   /** Shards spent on the single rest. */
   healCost: 10,

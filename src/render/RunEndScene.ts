@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import type { AchievementDefinition } from '../data/achievements';
 import { characterDefinitions, defaultCharacterId } from '../data/characters';
 import type { CharacterId } from '../data/characters';
 import { echoConfig } from '../data/echo';
@@ -11,6 +12,8 @@ import { tagLabels, tagPaletteKeys } from '../data/tags';
 import { uiFont } from '../data/typography';
 import { weaponDefinitions } from '../data/weapons';
 import type { WeaponId } from '../data/weapons';
+import { recordAchievements } from '../meta/achievements';
+import type { RunSummary } from '../meta/achievements';
 import { addEcho, createEchoSnapshot } from '../meta/echo';
 import { createEchoPreview } from '../meta/echo-preview';
 import type { EchoPreview } from '../meta/echo-preview';
@@ -46,6 +49,9 @@ export interface RunEndSceneData {
   readonly memoryGained?: number;
   /** Characters unlocked by the boss kill that ended the run. */
   readonly unlockedCharacters?: readonly CharacterId[];
+  /** Run facts used by the achievement payout. */
+  readonly withEcho?: boolean;
+  readonly resonance?: boolean;
 }
 
 function toColor(css: string): number {
@@ -90,6 +96,11 @@ export class RunEndScene extends Phaser.Scene {
   private revivesLeft = 0;
   private memoryGained = 0;
   private unlockedCharacters: readonly CharacterId[] = [];
+  private roomIndex = 0;
+  private withEcho = false;
+  private resonance = false;
+  private achievementUnlocked: readonly AchievementDefinition[] = [];
+  private achievementMemory = 0;
   private orbitMarkers: Phaser.GameObjects.Rectangle[] = [];
   private echoCenter = { x: 0, y: 0 };
   private advanceKeys: Phaser.Input.Keyboard.Key[] = [];
@@ -112,8 +123,15 @@ export class RunEndScene extends Phaser.Scene {
     this.revivesLeft = data.revivesLeft ?? 0;
     this.memoryGained = data.memoryGained ?? 0;
     this.unlockedCharacters = data.unlockedCharacters ?? [];
+    this.withEcho = data.withEcho === true;
+    this.resonance = data.resonance === true;
+    this.achievementUnlocked = [];
+    this.achievementMemory = 0;
 
     const roomIndex = data.roomIndex ?? 0;
+
+    this.roomIndex = roomIndex;
+
     const storage = createLocalStorageSaveStorage();
     const { save } = loadSave(storage);
     const bonuses = metaRunBonuses(save.meta.purchasedNodes);
@@ -191,9 +209,23 @@ export class RunEndScene extends Phaser.Scene {
     echoSlot: number;
     evicted: EchoSnapshot | null;
   } {
-    const echoResult = addEcho(save.echoes, this.echoSnapshot);
-    const rewarded = grantRunRewards(save, this.rewards);
+    const summary: RunSummary = {
+      roomIndex: this.roomIndex,
+      bossesDefeated: this.bossesDefeated,
+      victory: this.outcome === 'victory',
+      weaponIds: this.weaponIds,
+      upgradeIds: this.upgradeIds,
+      shards: this.runShards,
+      withEcho: this.withEcho,
+      resonance: this.resonance,
+    };
+    const achieved = recordAchievements(save, summary, { countRun: true });
+    const echoResult = addEcho(achieved.save.echoes, this.echoSnapshot);
+    const rewarded = grantRunRewards(achieved.save, this.rewards);
     const updated: SaveData = { ...rewarded, echoes: [...echoResult.echoes] };
+
+    this.achievementUnlocked = achieved.unlocked;
+    this.achievementMemory = achieved.memoryGained;
 
     return {
       total: updated.meta.shards,
@@ -535,14 +567,24 @@ export class RunEndScene extends Phaser.Scene {
       parts.push(`${runEndConfig.evictedLabel}: ${this.evictedName}`);
     }
 
-    if (this.memoryGained > 0) {
-      parts.push(`${runEndConfig.memoryLabel} +${this.memoryGained}`);
+    const memory = this.memoryGained + this.achievementMemory;
+
+    if (memory > 0) {
+      parts.push(`${runEndConfig.memoryLabel} +${memory}`);
     }
 
     if (this.unlockedCharacters.length > 0) {
       const names = this.unlockedCharacters.map((id) => characterDefinitions[id].name).join(', ');
 
       parts.push(`${runEndConfig.unlockedLabel}: ${names}`);
+    }
+
+    if (this.achievementUnlocked.length === 1) {
+      parts.push(
+        `${runEndConfig.achievementLabel}: ${this.achievementUnlocked[0]?.name ?? ''}`.trim(),
+      );
+    } else if (this.achievementUnlocked.length > 1) {
+      parts.push(`${runEndConfig.achievementsLabel} +${this.achievementUnlocked.length}`);
     }
 
     return parts.join(runEndConfig.statusSeparator);

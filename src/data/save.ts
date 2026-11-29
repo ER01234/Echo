@@ -1,6 +1,7 @@
 import { defaultCharacterId } from './characters';
 import type { CharacterId } from './characters';
 import type { EchoSnapshot } from './echo';
+import { memoryRankConfig } from './memory';
 
 /**
  * Persisted meta-progression save (docs/03-tech-architecture.md, section 3
@@ -10,9 +11,11 @@ import type { EchoSnapshot } from './echo';
  * added the three Echo slots. Schema v3 adds the hub selection (character and
  * the Echo picked for the next run), so the hub works after a reload; schema v4
  * adds unlock progress (characters and the bosses whose first kill paid
- * Memory). Every migration fills the new fields with their defaults.
+ * Memory). Schema v5 adds achievements, the finished-run counter and the
+ * repeatable Memory rank. Every migration fills the new fields with their
+ * defaults.
  */
-export const saveSchemaVersion = 4;
+export const saveSchemaVersion = 5;
 
 /**
  * Storage keys. The schema version lives inside the document, not in the key,
@@ -40,6 +43,10 @@ export const saveLimits = {
   maxProgressCharacters: 8,
   /** Three bosses ship; the rest is headroom. */
   maxProgressBosses: 8,
+  /** The registry ships ten achievements; the rest is headroom. */
+  maxProgressAchievements: 32,
+  /** Repeatable Memory rank ceiling, shared with the purchase rules. */
+  maxMemoryRanks: memoryRankConfig.maxRanks,
 } as const;
 
 /** Fresh-account values. */
@@ -73,15 +80,21 @@ export interface SaveHubState {
 }
 
 /**
- * Permanent unlock progress (schema v4).
+ * Permanent unlock progress (schema v4; achievements and the Memory rank were
+ * added in v5).
  *
  * `characters` lists the roster entries the player may pick; the starter is
  * always present. `bosses` records every boss whose first kill already paid
- * Memory, so repeating a kill cannot farm the second currency.
+ * Memory, so repeating a kill cannot farm the second currency. `achievements`
+ * is the same guard for achievement payouts, `runs` counts finished runs and
+ * `memoryRanks` is the repeatable Echo-power purchase.
  */
 export interface SaveProgress {
   characters: CharacterId[];
   bosses: string[];
+  achievements: string[];
+  runs: number;
+  memoryRanks: number;
 }
 
 export interface SaveData {
@@ -93,9 +106,15 @@ export interface SaveData {
   progress: SaveProgress;
 }
 
-/** A fresh unlock state: only the starting character, no boss credit yet. */
+/** A fresh unlock state: only the starting character, no credit yet. */
 export function createDefaultProgress(): SaveProgress {
-  return { characters: [defaultCharacterId], bosses: [] };
+  return {
+    characters: [defaultCharacterId],
+    bosses: [],
+    achievements: [],
+    runs: 0,
+    memoryRanks: 0,
+  };
 }
 
 /** A fresh hub selection: the starting character and no Echo picked yet. */

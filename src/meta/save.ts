@@ -1,3 +1,4 @@
+import { isAchievementId } from '../data/achievements';
 import { characterRoster, defaultCharacterId, isCharacterId } from '../data/characters';
 import type { CharacterId } from '../data/characters';
 import { isBossId } from '../data/enemies';
@@ -53,8 +54,9 @@ export interface SaveMigration {
 /**
  * Shipped schema upgrades. Version 1 stored currencies and meta nodes; version
  * 2 adds the Echo slots; version 3 adds the hub selection; version 4 adds the
- * unlock progress. Each step only has to create its new field, so saves from any
- * earlier build keep working.
+ * unlock progress; version 5 adds achievements and the repeatable Memory rank.
+ * Each step only has to create its new fields, so saves from any earlier build
+ * keep working.
  */
 export const saveMigrations: readonly SaveMigration[] = [
   {
@@ -71,6 +73,18 @@ export const saveMigrations: readonly SaveMigration[] = [
     from: 3,
     to: 4,
     migrate: (save) => ({ ...save, progress: createDefaultProgress() }),
+  },
+  {
+    from: 4,
+    to: 5,
+    migrate: (save) => {
+      const progress = isPlainObject(save.progress) ? save.progress : createDefaultProgress();
+
+      return {
+        ...save,
+        progress: { ...progress, achievements: [], runs: 0, memoryRanks: 0 },
+      };
+    },
   },
 ];
 
@@ -210,6 +224,31 @@ function readBossIds(value: unknown): string[] {
   return ids;
 }
 
+function readAchievementIds(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const ids: string[] = [];
+
+  for (const item of value) {
+    if (ids.length >= saveLimits.maxProgressAchievements) {
+      break;
+    }
+
+    if (isAchievementId(item) && !ids.includes(item)) {
+      ids.push(item);
+    }
+  }
+
+  return ids;
+}
+
+/** Bought Memory ranks are a small bounded counter, never a free number. */
+function readMemoryRanks(value: unknown): number {
+  return Math.min(saveLimits.maxMemoryRanks, readCurrency(value, 0));
+}
+
 /**
  * Sanitize permanent unlock progress.
  *
@@ -240,7 +279,13 @@ export function sanitizeProgress(raw: unknown): SaveProgress {
     }
   }
 
-  return { characters, bosses };
+  return {
+    characters,
+    bosses,
+    achievements: readAchievementIds(ownValue(source, 'achievements')),
+    runs: readCurrency(ownValue(source, 'runs'), 0),
+    memoryRanks: readMemoryRanks(ownValue(source, 'memoryRanks')),
+  };
 }
 
 /**
