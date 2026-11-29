@@ -21,6 +21,13 @@ export const hubConfig = {
   weaponsLabel: 'ОРУЖИЕ',
   lockedLabel: 'ЗАКРЫТО',
   selectedLabel: 'ВЫБРАНО',
+  /** Requirement line under a locked card. Memory characters are clickable. */
+  unlockMemoryTemplate: 'ОТКРЫТЬ · {cost} ПАМЯТИ',
+  unlockMemoryPoorTemplate: 'НУЖНО {cost} ПАМЯТИ',
+  unlockBossTemplate: 'УБЕЙ: {name}',
+  purchaseFailedTemplate: 'НЕ ХВАТАЕТ ПАМЯТИ: НУЖНО {cost}',
+  purchaseDoneTemplate: '{name} ОТКРЫТ',
+  saveFailedLabel: 'ХРАНИЛИЩЕ НЕДОСТУПНО — ПОКУПКА НЕ СОХРАНЕНА',
   runCharacterLabel: 'В ЗАБЕГ',
   noWeapons: '—',
   noTag: 'БЕЗ ТЕГА',

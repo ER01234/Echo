@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  characterAbilityName,
   characterDefinitions,
   characterIds,
+  characterOrStarter,
   characterRoster,
   defaultCharacterId,
   isCharacterId,
-  isPlayableCharacterId,
-  playableCharacterOrDefault,
 } from '../../src/data/characters';
 import { echoConfig } from '../../src/data/echo';
 import { gameConfig } from '../../src/data/game-config';
@@ -28,7 +28,7 @@ describe('character roster', () => {
   it('gives every hero a name, an ability and a description', () => {
     for (const definition of characterRoster) {
       expect(definition.name.trim().length).toBeGreaterThan(0);
-      expect(definition.abilityName.trim().length).toBeGreaterThan(0);
+      expect(characterAbilityName(definition.id).trim().length).toBeGreaterThan(0);
       expect(definition.description.trim().length).toBeGreaterThan(0);
     }
   });
@@ -39,20 +39,29 @@ describe('character roster', () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
-  it('unlocks only the Chronicker until task 4.4', () => {
-    expect(characterDefinitions.chronicler.playable).toBe(true);
-
-    const locked = characterRoster.filter((definition) => !definition.playable);
-
-    expect(locked.map((definition) => definition.id)).toEqual([
-      'pyromancer',
-      'necromancer',
-      'warden',
-    ]);
+  it('gives each character its unlock rule from docs/02 section 8', () => {
+    expect(characterDefinitions.chronicler.unlock).toEqual({ kind: 'start' });
+    expect(characterDefinitions.pyromancer.unlock).toEqual({ kind: 'memory', cost: 2 });
+    expect(characterDefinitions.necromancer.unlock).toEqual({
+      kind: 'boss',
+      bossId: 'stoneGuardian',
+    });
+    expect(characterDefinitions.warden.unlock).toEqual({ kind: 'boss', bossId: 'mireMother' });
   });
 
-  it('starts a fresh save with a playable character', () => {
-    expect(isPlayableCharacterId(defaultCharacterId)).toBe(true);
+  it('gives each character its own starting loadout', () => {
+    expect(characterDefinitions.chronicler.startingWeaponId).toBe('sparkWand');
+    expect(characterDefinitions.pyromancer.startingWeaponId).toBe('fireball');
+    expect(characterDefinitions.necromancer.startingWeaponId).toBe('spiritSummon');
+    expect(characterDefinitions.warden.startingWeaponId).toBe('orbitBlades');
+
+    const weapons = characterRoster.map((definition) => definition.startingWeaponId);
+
+    expect(new Set(weapons).size).toBe(weapons.length);
+  });
+
+  it('starts a fresh save with the Chronicker', () => {
+    expect(characterOrStarter(defaultCharacterId)).toBe(defaultCharacterId);
   });
 
   it('recognises only registry ids', () => {
@@ -64,12 +73,10 @@ describe('character roster', () => {
     expect(isCharacterId(null)).toBe(false);
   });
 
-  it('never picks a locked character for a run', () => {
-    expect(isPlayableCharacterId('warden')).toBe(false);
-    expect(playableCharacterOrDefault('warden')).toBe(defaultCharacterId);
-    expect(playableCharacterOrDefault('ghost')).toBe(defaultCharacterId);
-    expect(playableCharacterOrDefault(undefined)).toBe(defaultCharacterId);
-    expect(playableCharacterOrDefault('chronicler')).toBe('chronicler');
+  it('never returns an unknown character', () => {
+    expect(characterOrStarter('ghost')).toBe(defaultCharacterId);
+    expect(characterOrStarter(undefined)).toBe(defaultCharacterId);
+    expect(characterOrStarter('warden')).toBe('warden');
   });
 });
 
@@ -91,6 +98,12 @@ describe('hub layout', () => {
       hubConfig.powerLabel,
       hubConfig.lockedLabel,
       hubConfig.selectedLabel,
+      hubConfig.unlockMemoryTemplate,
+      hubConfig.unlockMemoryPoorTemplate,
+      hubConfig.unlockBossTemplate,
+      hubConfig.purchaseFailedTemplate,
+      hubConfig.purchaseDoneTemplate,
+      hubConfig.saveFailedLabel,
       hubConfig.runCharacterLabel,
       hubConfig.emptySlotTitle,
       hubConfig.emptySlotBody,

@@ -352,11 +352,12 @@ export function updateBoss(world: World): void {
   const dx = player.entity.x - entity.x;
   const dy = player.entity.y - entity.y;
   const distance = Math.hypot(dx, dy);
+  const dt = world.fixedStep * world.enemyTimeScale;
 
   if (boss.windupFor > 0) {
     entity.vx = 0;
     entity.vy = 0;
-    boss.windupFor -= world.fixedStep;
+    boss.windupFor -= dt;
 
     if (boss.windupFor <= TIMER_EPSILON) {
       resolveAction(world, boss);
@@ -365,7 +366,7 @@ export function updateBoss(world: World): void {
     return;
   }
 
-  boss.actionCooldownFor = Math.max(0, boss.actionCooldownFor - world.fixedStep);
+  boss.actionCooldownFor = Math.max(0, boss.actionCooldownFor - dt);
 
   if (boss.actionCooldownFor <= TIMER_EPSILON && distance > 0) {
     const choice = pickAction(phase, distance, boss.actionIndex);
@@ -378,8 +379,8 @@ export function updateBoss(world: World): void {
   }
 
   if (distance > 1e-9) {
-    entity.vx = (dx / distance) * phase.speed;
-    entity.vy = (dy / distance) * phase.speed;
+    entity.vx = (dx / distance) * phase.speed * world.enemyTimeScale;
+    entity.vy = (dy / distance) * phase.speed * world.enemyTimeScale;
   } else {
     entity.vx = 0;
     entity.vy = 0;

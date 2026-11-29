@@ -1,5 +1,9 @@
+import { abilityDefinitions } from './abilities';
+import type { AbilityDefinition } from './abilities';
 import { biomeDefinitions, isArenaPattern } from './biomes';
 import type { BiomeDefinition } from './biomes';
+import { characterDefinitions } from './characters';
+import type { CharacterDefinition } from './characters';
 import { enemyDefinitions, isBossAction, isEnemyRole } from './enemies';
 import type { BossDefinition, EnemyDefinition } from './enemies';
 import type { HazardSpec } from './hazards';
@@ -52,6 +56,8 @@ export interface ContentDatabase {
   readonly weapons: Readonly<Record<string, WeaponDefinition>>;
   readonly enemies: Readonly<Record<string, EnemyDefinition>>;
   readonly biomes: Readonly<Record<string, BiomeDefinition>>;
+  readonly abilities: Readonly<Record<string, AbilityDefinition>>;
+  readonly characters: Readonly<Record<string, CharacterDefinition>>;
 }
 
 export const contentDatabase: ContentDatabase = {
@@ -61,6 +67,8 @@ export const contentDatabase: ContentDatabase = {
   weapons: weaponDefinitions,
   enemies: enemyDefinitions,
   biomes: biomeDefinitions,
+  abilities: abilityDefinitions,
+  characters: characterDefinitions,
 };
 
 const modifierKinds: readonly StatModifierKind[] = ['flat', 'addPct', 'mult'];
@@ -1067,6 +1075,160 @@ function checkBiome(
   }
 }
 
+/** Signature ability: docs/02 fixes the cooldown range at 12-20 seconds. */
+function checkAbility(issues: ContentIssue[], path: string, ability: AbilityDefinition): void {
+  checkText(issues, `${path}.name`, ability.name);
+  checkText(issues, `${path}.description`, ability.description);
+  checkPaletteColor(issues, `${path}.color`, ability.color);
+  checkNumber(issues, `${path}.cooldown`, ability.cooldown, { min: 12, max: 20 });
+
+  if (ability.tag !== undefined) {
+    if (typeof ability.tag !== 'string' || !isContentTag(ability.tag)) {
+      issues.push({ path: `${path}.tag`, message: `unknown tag "${String(ability.tag)}"` });
+    }
+  }
+
+  switch (ability.kind) {
+    case 'pause':
+      checkNumber(issues, `${path}.duration`, ability.duration, { min: 0.1 });
+      checkNumber(issues, `${path}.timeScale`, ability.timeScale, {
+        min: 0.05,
+        max: 1,
+      });
+      return;
+    case 'flash':
+      checkNumber(issues, `${path}.radius`, ability.radius, { min: 1 });
+      checkNumber(issues, `${path}.damageMultiplier`, ability.damageMultiplier, {
+        min: 0.01,
+      });
+
+      if (typeof ability.status !== 'string' || !isStatusId(ability.status)) {
+        issues.push({
+          path: `${path}.status`,
+          message: `unknown status "${String(ability.status)}"`,
+        });
+      }
+
+      return;
+    case 'raise':
+      checkNumber(issues, `${path}.count`, ability.count, { min: 1, max: 8, integer: true });
+      checkNumber(issues, `${path}.duration`, ability.duration, { min: 0.1 });
+      checkNumber(issues, `${path}.followDistance`, ability.followDistance, { min: 0 });
+      checkNumber(issues, `${path}.followSpeed`, ability.followSpeed, { min: 0.01 });
+      checkNumber(issues, `${path}.range`, ability.range, { min: 1 });
+      checkNumber(issues, `${path}.fireInterval`, ability.fireInterval, { min: 0.01 });
+      checkNumber(issues, `${path}.projectileSpeed`, ability.projectileSpeed, { min: 0.01 });
+      checkNumber(issues, `${path}.projectileRadius`, ability.projectileRadius, {
+        min: 0.01,
+      });
+      checkNumber(issues, `${path}.projectileLifetime`, ability.projectileLifetime, {
+        min: 0.01,
+      });
+      checkNumber(issues, `${path}.damageMultiplier`, ability.damageMultiplier, {
+        min: 0.01,
+      });
+      return;
+    case 'bastion':
+      checkNumber(issues, `${path}.shield`, ability.shield, { min: 1 });
+      checkNumber(issues, `${path}.duration`, ability.duration, { min: 0.1 });
+      checkNumber(issues, `${path}.pulseRadius`, ability.pulseRadius, { min: 0 });
+      return;
+    default:
+      issues.push({
+        path: `${path}.kind`,
+        message: `unknown ability kind "${String((ability as { kind?: unknown }).kind)}"`,
+      });
+  }
+}
+
+/** Roster entry: its ability, weapon, stat overrides and unlock rule must exist. */
+function checkCharacter(
+  issues: ContentIssue[],
+  path: string,
+  character: CharacterDefinition,
+  abilities: Readonly<Record<string, AbilityDefinition>>,
+  weapons: Readonly<Record<string, WeaponDefinition>>,
+  enemies: Readonly<Record<string, EnemyDefinition>>,
+): void {
+  checkText(issues, `${path}.name`, character.name);
+  checkText(issues, `${path}.description`, character.description);
+  checkPaletteColor(issues, `${path}.color`, character.color);
+
+  if (abilities[character.abilityId] === undefined) {
+    issues.push({
+      path: `${path}.abilityId`,
+      message: `unknown ability "${String(character.abilityId)}"`,
+    });
+  }
+
+  if (weapons[character.startingWeaponId] === undefined) {
+    issues.push({
+      path: `${path}.startingWeaponId`,
+      message: `unknown weapon "${String(character.startingWeaponId)}"`,
+    });
+  }
+
+  for (const [stat, value] of Object.entries(character.statOverrides)) {
+    if (!isStatKey(stat)) {
+      issues.push({ path: `${path}.statOverrides.${stat}`, message: 'unknown stat' });
+      continue;
+    }
+
+    checkNumber(issues, `${path}.statOverrides.${stat}`, value, {
+      min: 0,
+      integer: integerStats.includes(stat),
+    });
+  }
+
+  const unlock: unknown = character.unlock;
+
+  if (typeof unlock !== 'object' || unlock === null) {
+    issues.push({ path: `${path}.unlock`, message: 'must be an unlock rule' });
+    return;
+  }
+
+  const kind = (unlock as { kind?: unknown }).kind;
+
+  if (kind === 'start') {
+    return;
+  }
+
+  if (kind === 'boss') {
+    const bossId = (unlock as { bossId?: unknown }).bossId;
+
+    if (typeof bossId !== 'string' || bossId.trim() === '') {
+      issues.push({ path: `${path}.unlock.bossId`, message: 'must be a non-empty boss id' });
+      return;
+    }
+
+    const boss = enemies[bossId];
+
+    if (boss === undefined) {
+      issues.push({ path: `${path}.unlock.bossId`, message: `unknown boss "${bossId}"` });
+      return;
+    }
+
+    if (boss.role !== 'boss') {
+      issues.push({
+        path: `${path}.unlock.bossId`,
+        message: `enemy "${bossId}" must have role "boss"`,
+      });
+    }
+
+    return;
+  }
+
+  if (kind === 'memory') {
+    checkNumber(issues, `${path}.unlock.cost`, (unlock as { cost?: unknown }).cost, {
+      min: 1,
+      integer: true,
+    });
+    return;
+  }
+
+  issues.push({ path: `${path}.unlock.kind`, message: `unknown unlock kind "${String(kind)}"` });
+}
+
 /** Collect every semantic problem in the content database (empty array = valid). */
 export function findContentIssues(database: ContentDatabase = contentDatabase): ContentIssue[] {
   const issues: ContentIssue[] = [];
@@ -1100,6 +1262,23 @@ export function findContentIssues(database: ContentDatabase = contentDatabase): 
   for (const [key, biome] of Object.entries(database.biomes)) {
     checkIdentity(issues, seenIds, 'biomes', key, biome.id);
     checkBiome(issues, `biomes.${key}`, biome, database.enemies);
+  }
+
+  for (const [key, ability] of Object.entries(database.abilities)) {
+    checkIdentity(issues, seenIds, 'abilities', key, ability.id);
+    checkAbility(issues, `abilities.${key}`, ability);
+  }
+
+  for (const [key, character] of Object.entries(database.characters)) {
+    checkIdentity(issues, seenIds, 'characters', key, character.id);
+    checkCharacter(
+      issues,
+      `characters.${key}`,
+      character,
+      database.abilities,
+      database.weapons,
+      database.enemies,
+    );
   }
 
   return issues;

@@ -1,12 +1,16 @@
-import { playableCharacterOrDefault } from '../data/characters';
+import { characterRoster, defaultCharacterId, isCharacterId } from '../data/characters';
+import type { CharacterId } from '../data/characters';
+import { isBossId } from '../data/enemies';
 import {
   createDefaultHubState,
+  createDefaultProgress,
   saveDefaults,
   saveKeys,
   saveLimits,
   saveSchemaVersion,
   type SaveData,
   type SaveHubState,
+  type SaveProgress,
 } from '../data/save';
 import { sanitizeEchoes } from './echo';
 
@@ -48,8 +52,9 @@ export interface SaveMigration {
 
 /**
  * Shipped schema upgrades. Version 1 stored currencies and meta nodes; version
- * 2 adds the Echo slots; version 3 adds the hub selection. Each step only has to
- * create its new field, so saves from any earlier build keep working.
+ * 2 adds the Echo slots; version 3 adds the hub selection; version 4 adds the
+ * unlock progress. Each step only has to create its new field, so saves from any
+ * earlier build keep working.
  */
 export const saveMigrations: readonly SaveMigration[] = [
   {
@@ -61,6 +66,11 @@ export const saveMigrations: readonly SaveMigration[] = [
     from: 2,
     to: 3,
     migrate: (save) => ({ ...save, hub: createDefaultHubState() }),
+  },
+  {
+    from: 3,
+    to: 4,
+    migrate: (save) => ({ ...save, progress: createDefaultProgress() }),
   },
 ];
 
@@ -75,6 +85,7 @@ export function createDefaultSave(): SaveData {
     },
     echoes: [],
     hub: createDefaultHubState(),
+    progress: createDefaultProgress(),
   };
 }
 
@@ -159,6 +170,79 @@ function readTimestamp(value: unknown): number | null {
   return value;
 }
 
+function readCharacterIds(value: unknown): CharacterId[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const ids: CharacterId[] = [];
+
+  for (const item of value) {
+    if (ids.length >= saveLimits.maxProgressCharacters) {
+      break;
+    }
+
+    if (isCharacterId(item) && !ids.includes(item)) {
+      ids.push(item);
+    }
+  }
+
+  return ids;
+}
+
+function readBossIds(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const ids: string[] = [];
+
+  for (const item of value) {
+    if (ids.length >= saveLimits.maxProgressBosses) {
+      break;
+    }
+
+    if (isBossId(item) && !ids.includes(item)) {
+      ids.push(item);
+    }
+  }
+
+  return ids;
+}
+
+/**
+ * Sanitize permanent unlock progress.
+ *
+ * The starter is always unlocked. A recorded boss kill also unlocks the
+ * character tied to it, so a save edited by hand cannot leave a boss reward
+ * half-applied; the other direction (an unlocked character without a kill) is
+ * legal because the Pyromancer is bought rather than earned.
+ */
+export function sanitizeProgress(raw: unknown): SaveProgress {
+  const source = isPlainObject(raw) ? raw : {};
+  const characters: CharacterId[] = [defaultCharacterId];
+  const bosses = readBossIds(ownValue(source, 'bosses'));
+  const add = (id: CharacterId): void => {
+    if (!characters.includes(id)) {
+      characters.push(id);
+    }
+  };
+
+  for (const id of readCharacterIds(ownValue(source, 'characters'))) {
+    add(id);
+  }
+
+  for (const bossId of bosses) {
+    for (const definition of characterRoster) {
+      if (definition.unlock.kind === 'boss' && definition.unlock.bossId === bossId) {
+        add(definition.id);
+      }
+    }
+  }
+
+  return { characters, bosses };
+}
+
 /**
  * Sanitize the hub selection.
  *
@@ -167,12 +251,18 @@ function readTimestamp(value: unknown): number | null {
  * timestamp is only an identifier: whether it still points at a stored Echo is
  * decided by `meta/hub.ts` when the run starts.
  */
-export function sanitizeHubState(raw: unknown): SaveHubState {
+export function sanitizeHubState(
+  raw: unknown,
+  unlocked: readonly CharacterId[] = [defaultCharacterId],
+): SaveHubState {
   const source = isPlainObject(raw) ? raw : {};
   const noEcho = ownValue(source, 'noEcho') === true;
+  const requested = ownValue(source, 'characterId');
+  const characterId =
+    isCharacterId(requested) && unlocked.includes(requested) ? requested : defaultCharacterId;
 
   return {
-    characterId: playableCharacterOrDefault(ownValue(source, 'characterId')),
+    characterId,
     selectedEchoAt: noEcho ? null : readTimestamp(ownValue(source, 'selectedEchoAt')),
     noEcho,
   };
@@ -189,6 +279,7 @@ export function sanitizeHubState(raw: unknown): SaveHubState {
 export function sanitizeSave(raw: unknown): SaveData {
   const source = isPlainObject(raw) ? raw : {};
   const meta = ownObject(source, 'meta') ?? {};
+  const progress = sanitizeProgress(ownValue(source, 'progress'));
 
   return {
     schemaVersion: saveSchemaVersion,
@@ -198,7 +289,8 @@ export function sanitizeSave(raw: unknown): SaveData {
       purchasedNodes: readNodeIds(ownValue(meta, 'purchasedNodes')),
     },
     echoes: sanitizeEchoes(ownValue(source, 'echoes')),
-    hub: sanitizeHubState(ownValue(source, 'hub')),
+    hub: sanitizeHubState(ownValue(source, 'hub'), progress.characters),
+    progress,
   };
 }
 

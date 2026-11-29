@@ -18,6 +18,13 @@ export const hud = {
   barOffsetY: 30,
   /** Vertical offset of the resonance line below the HP bar, pixels. */
   resonanceOffsetY: 12,
+  /** Vertical offset of the ability line below the resonance line, pixels. */
+  abilityOffsetY: 20,
+  /** Ability HUD copy. */
+  abilityKeyLabel: 'Q',
+  abilityReady: 'ГОТОВО',
+  shieldLabel: 'ЩИТ',
+  separator: ' · ',
   /** Boss bar width, pixels. */
   bossBarWidth: 420,
   /** Boss bar height, pixels. */

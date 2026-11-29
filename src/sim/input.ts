@@ -9,6 +9,11 @@ export interface InputState {
   moveY: number;
   /** Dash requested this frame (edge-triggered). */
   dash: boolean;
+  /**
+   * Signature ability requested this frame (edge-triggered). Optional so older
+   * callers and tests keep working without an ability.
+   */
+  ability?: boolean;
 }
 
 /** Neutral input, used by tests and by `World.step()` when nobody steers. */

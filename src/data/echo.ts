@@ -59,7 +59,7 @@ export type EchoCombatConfig = typeof echoCombatConfig;
 
 /** One Echo exactly as docs/02 section 6 describes it. */
 export interface EchoSnapshot {
-  /** Character the run used; only the Chronicker ships until task 4.4. */
+  /** Character the run used (task 4.4: all four are possible). */
   readonly character: CharacterId;
   readonly weapons: readonly WeaponId[];
   /** Picked passive upgrade ids, without duplicates. */

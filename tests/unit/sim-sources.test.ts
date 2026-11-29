@@ -19,6 +19,7 @@ const forbiddenPatterns: ReadonlyArray<{ pattern: RegExp; reason: string }> = [
 describe('sim layer purity', () => {
   it('ships exactly the expected pure modules', () => {
     expect([...simSources].sort()).toEqual([
+      'ability.ts',
       'boss.ts',
       'choice.ts',
       'damage.ts',

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { abilityDefinitions } from '../data/abilities';
 import { hud } from '../data/hud';
 import { palette } from '../data/palette';
 import { resonanceUi } from '../data/resonance';
@@ -46,18 +47,21 @@ export class Hud {
   private readonly shardText: Phaser.GameObjects.Text;
   private readonly timerText: Phaser.GameObjects.Text;
   private readonly resonanceText: Phaser.GameObjects.Text;
+  private readonly abilityText: Phaser.GameObjects.Text;
   private readonly hpBarFill: Phaser.GameObjects.Rectangle;
 
   private lastHpText = '';
   private lastShardText = '';
   private lastTimerText = '';
   private lastResonanceText = '';
+  private lastAbilityText = '';
   private lastBarRatio = -1;
 
   constructor(scene: Phaser.Scene) {
     const width = scene.scale.width;
     const barY = hud.margin + hud.barOffsetY;
     const resonanceY = barY + hud.barHeight + hud.resonanceOffsetY;
+    const abilityY = resonanceY + hud.abilityOffsetY;
 
     this.hpText = scene.add
       .text(hud.margin, hud.margin, '', HP_STYLE)
@@ -97,6 +101,15 @@ export class Hud {
       .setScrollFactor(0)
       .setDepth(HUD_DEPTH)
       .setVisible(false);
+
+    this.abilityText = scene.add
+      .text(hud.margin, abilityY, '', {
+        fontFamily: uiFont.stack,
+        fontSize: `${uiFont.sizes.hud}px`,
+        color: palette.muted,
+      })
+      .setScrollFactor(0)
+      .setDepth(HUD_DEPTH);
   }
 
   update(world: World): void {
@@ -121,6 +134,23 @@ export class Hud {
         this.hpBarFill.setVisible(ratio > 0);
         this.hpBarFill.setDisplaySize(hud.barWidth * ratio, hud.barHeight);
         this.lastBarRatio = ratio;
+      }
+
+      const ability = abilityDefinitions[player.abilityId];
+      const cooling = player.abilityCooldownFor > 0;
+      const shield =
+        player.shieldFor > 0 && player.shieldHp > 0
+          ? `${hud.separator}${hud.shieldLabel} ${Math.ceil(player.shieldHp)}`
+          : '';
+      const abilityText =
+        `${hud.abilityKeyLabel}${hud.separator}${ability.name}${hud.separator}` +
+        `${cooling ? player.abilityCooldownFor.toFixed(1) : hud.abilityReady}${shield}`;
+
+      if (abilityText !== this.lastAbilityText) {
+        this.lastAbilityText = abilityText;
+        this.abilityText
+          .setText(abilityText)
+          .setColor(cooling ? palette.muted : palette[ability.color]);
       }
     }
 

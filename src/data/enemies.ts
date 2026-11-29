@@ -900,6 +900,15 @@ export const enemyDefinitions = {
   },
 } as const satisfies Record<EnemyId, EnemyDefinition>;
 
+/** True for the three biome bosses; used by save progress and the hub. */
+export function isBossId(value: unknown): value is EnemyId {
+  return (
+    typeof value === 'string' &&
+    Object.hasOwn(enemyDefinitions, value) &&
+    enemyDefinitions[value as EnemyId].role === 'boss'
+  );
+}
+
 /**
  * Temporary opening ring for task 1.4: proves the enemy pool and the spawn
  * pattern. Task 1.7 replaces it with seeded wave tables.

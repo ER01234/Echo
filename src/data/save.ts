@@ -8,10 +8,11 @@ import type { EchoSnapshot } from './echo';
  *
  * Schema v1 stored the two currencies and the bought meta-tree nodes. Schema v2
  * added the three Echo slots. Schema v3 adds the hub selection (character and
- * the Echo picked for the next run), so the hub works after a reload; the
- * v1 -> v2 and v2 -> v3 migrations fill the new fields with their defaults.
+ * the Echo picked for the next run), so the hub works after a reload; schema v4
+ * adds unlock progress (characters and the bosses whose first kill paid
+ * Memory). Every migration fills the new fields with their defaults.
  */
-export const saveSchemaVersion = 3;
+export const saveSchemaVersion = 4;
 
 /**
  * Storage keys. The schema version lives inside the document, not in the key,
@@ -35,6 +36,10 @@ export const saveLimits = {
   maxRawLength: 65_536,
   /** Migration chain guard: no schema needs more steps than this. */
   maxMigrationSteps: 16,
+  /** The roster ships four characters; the rest is headroom. */
+  maxProgressCharacters: 8,
+  /** Three bosses ship; the rest is headroom. */
+  maxProgressBosses: 8,
 } as const;
 
 /** Fresh-account values. */
@@ -67,12 +72,30 @@ export interface SaveHubState {
   noEcho: boolean;
 }
 
+/**
+ * Permanent unlock progress (schema v4).
+ *
+ * `characters` lists the roster entries the player may pick; the starter is
+ * always present. `bosses` records every boss whose first kill already paid
+ * Memory, so repeating a kill cannot farm the second currency.
+ */
+export interface SaveProgress {
+  characters: CharacterId[];
+  bosses: string[];
+}
+
 export interface SaveData {
   schemaVersion: number;
   meta: SaveMetaProgress;
   /** Echoes born by finished runs, oldest first (docs/02 section 6). */
   echoes: EchoSnapshot[];
   hub: SaveHubState;
+  progress: SaveProgress;
+}
+
+/** A fresh unlock state: only the starting character, no boss credit yet. */
+export function createDefaultProgress(): SaveProgress {
+  return { characters: [defaultCharacterId], bosses: [] };
 }
 
 /** A fresh hub selection: the starting character and no Echo picked yet. */

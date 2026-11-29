@@ -129,6 +129,21 @@ describe('spawning the Echo', () => {
     expect(echo.stats.get('damage')).toBeCloseTo(playerStats.damage * 1.1, 10);
   });
 
+  it('rebuilds the base block from the snapshot character', () => {
+    const wardenWorld = makeWorld();
+    makePlayer(wardenWorld);
+    const warden = spawnEchoOrThrow(wardenWorld, snapshot({ character: 'warden' }));
+
+    expect(warden.stats.get('maxHp')).toBe(130);
+
+    const pyromancerWorld = makeWorld();
+    makePlayer(pyromancerWorld);
+    const pyromancer = spawnEchoOrThrow(pyromancerWorld, snapshot({ character: 'pyromancer' }));
+
+    expect(pyromancer.stats.get('maxHp')).toBe(85);
+    expect(pyromancer.stats.get('damage')).toBe(12);
+  });
+
   it('takes its power from the snapshot depth', () => {
     const world = makeWorld();
     makePlayer(world);

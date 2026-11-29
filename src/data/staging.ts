@@ -12,6 +12,10 @@ export const stagingConfig = {
   biomeClearedTemplate: 'БИОМ {index} «{name}» ПРОЙДЕН',
   /** Filled with the defeated boss title. */
   bossDefeatedTemplate: '{name} ПОВЕРЖЕН',
+  /** Reward line after the first kill of a boss. */
+  memoryLabel: 'ПАМЯТЬ',
+  unlockedLabel: 'ОТКРЫТ',
+  separator: ' · ',
   /** Shards spent on the single rest. */
   healCost: 10,
   /** Restored fraction of max HP, rounded up. */

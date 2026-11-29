@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createDefaultHubState,
+  createDefaultProgress,
   saveDefaults,
   saveKeys,
   saveLimits,
@@ -61,7 +62,7 @@ const migrationChainToThree: SaveMigration[] = [
 
 describe('save schema data', () => {
   it('pins the current schema version and two distinct slots', () => {
-    expect(saveSchemaVersion).toBe(3);
+    expect(saveSchemaVersion).toBe(4);
     expect(saveKeys.primary).not.toBe(saveKeys.backup);
     expect(saveSources).toEqual(['primary', 'backup', 'default']);
     expect(saveDefaults).toEqual({ shards: 0, memory: 0 });
@@ -83,6 +84,7 @@ describe('save schema data', () => {
       meta: { shards: 0, memory: 0, purchasedNodes: [] },
       echoes: [],
       hub: createDefaultHubState(),
+      progress: createDefaultProgress(),
     });
 
     first.meta.shards = 5;
@@ -107,6 +109,7 @@ describe('sanitizeSave', () => {
       meta: { shards: 120, memory: 3, purchasedNodes: ['power1', 'vitality'] },
       echoes: [],
       hub: createDefaultHubState(),
+      progress: createDefaultProgress(),
     });
   });
 
@@ -196,7 +199,13 @@ describe('sanitizeSave', () => {
       meta: { shards: 1, evil: 2, purchasedNodes: [] },
     });
 
-    expect(Object.keys(save).sort()).toEqual(['echoes', 'hub', 'meta', 'schemaVersion']);
+    expect(Object.keys(save).sort()).toEqual([
+      'echoes',
+      'hub',
+      'meta',
+      'progress',
+      'schemaVersion',
+    ]);
     expect(Object.keys(save.meta).sort()).toEqual(['memory', 'purchasedNodes', 'shards']);
     expect(Object.keys(save.hub).sort()).toEqual(['characterId', 'noEcho', 'selectedEchoAt']);
   });
@@ -397,6 +406,7 @@ describe('loadSave', () => {
       meta: { shards: 0, memory: 0, purchasedNodes: ['power1'] },
       echoes: [],
       hub: createDefaultHubState(),
+      progress: createDefaultProgress(),
     });
   });
 
@@ -470,6 +480,7 @@ describe('writeSave', () => {
       meta: { shards: 0, memory: 0, purchasedNodes: ['keep'] },
       echoes: [],
       hub: createDefaultHubState(),
+      progress: createDefaultProgress(),
     });
   });
 
@@ -505,16 +516,18 @@ describe('writeSave', () => {
 });
 
 describe('migrations', () => {
-  it('ships the v1 to v2 Echo step and the v2 to v3 hub step', () => {
-    expect(saveMigrations).toHaveLength(2);
+  it('ships the Echo, hub and unlock migration steps', () => {
+    expect(saveMigrations).toHaveLength(3);
     expect(saveMigrations[0].from).toBe(1);
     expect(saveMigrations[0].to).toBe(2);
     expect(saveMigrations[1].from).toBe(2);
     expect(saveMigrations[1].to).toBe(3);
-    expect(saveMigrations[1].to).toBe(saveSchemaVersion);
+    expect(saveMigrations[2].from).toBe(3);
+    expect(saveMigrations[2].to).toBe(4);
+    expect(saveMigrations[2].to).toBe(saveSchemaVersion);
   });
 
-  it('migrates a v1 save by adding empty Echo slots and a default hub', () => {
+  it('migrates a v1 save by adding Echo slots, a default hub and unlock progress', () => {
     const storage = createMemoryStorage({
       [saveKeys.primary]: JSON.stringify({
         schemaVersion: 1,
@@ -530,6 +543,7 @@ describe('migrations', () => {
       meta: { shards: 24, memory: 1, purchasedNodes: ['power1'] },
       echoes: [],
       hub: createDefaultHubState(),
+      progress: createDefaultProgress(),
     });
   });
 
@@ -543,6 +557,7 @@ describe('migrations', () => {
     expect(result?.schemaVersion).toBe(saveSchemaVersion);
     expect(result?.meta.shards).toBe(7);
     expect(result?.hub).toEqual(createDefaultHubState());
+    expect(result?.progress).toEqual(createDefaultProgress());
   });
 
   it('leaves a current-version document untouched', () => {
@@ -645,6 +660,7 @@ describe('migrations', () => {
       meta: { shards: 12, memory: 0, purchasedNodes: [] },
       echoes: [],
       hub: createDefaultHubState(),
+      progress: createDefaultProgress(),
     });
   });
 
@@ -726,6 +742,7 @@ describe('meta layer boundaries', () => {
       'echo-preview.ts',
       'echo.ts',
       'hub.ts',
+      'progress.ts',
       'reward.ts',
       'save.ts',
       'storage.ts',

@@ -40,6 +40,9 @@ export const runEndConfig = {
   metaTotalLabel: 'ВСЕГО ОСКОЛКОВ',
   savedLabel: 'ПРОГРЕСС СОХРАНЁН',
   saveFailedLabel: 'ХРАНИЛИЩЕ НЕДОСТУПНО — НАГРАДА НЕ СОХРАНЕНА',
+  /** First-kill rewards appended to the save line. */
+  memoryLabel: 'ПАМЯТЬ',
+  unlockedLabel: 'ОТКРЫТ',
   deathHint: 'ПРОБЕЛ — В ХАБ',
   victoryHint: 'ПРОБЕЛ — НА СТОЯНКУ · R — В ХАБ',
   noWeapons: '—',

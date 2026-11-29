@@ -1,8 +1,9 @@
-import { playableCharacterOrDefault } from '../data/characters';
+import { defaultCharacterId, isCharacterId } from '../data/characters';
 import type { CharacterId } from '../data/characters';
 import type { EchoSnapshot } from '../data/echo';
 import type { SaveData } from '../data/save';
 import { sanitizeEchoes, selectEcho } from './echo';
+import { isCharacterUnlocked } from './progress';
 
 /**
  * Hub selection (task 3.6).
@@ -43,11 +44,16 @@ function findEcho(
  * Order of preference: a deliberate "no Echo", the saved timestamp when the
  * snapshot is still stored, the strongest stored Echo (a fresh save, or a pick
  * that was evicted since), and finally no Echo at all. The character is always
- * one the hub can actually play, so an old save cannot smuggle in a locked one.
+ * one the player has unlocked, so an old or edited save cannot smuggle in a
+ * locked one.
  */
 export function resolveHubSelection(save: SaveData): HubSelection {
   const store = sanitizeEchoes(save.echoes);
-  const characterId = playableCharacterOrDefault(save.hub?.characterId);
+  const requested = save.hub?.characterId;
+  const characterId =
+    isCharacterId(requested) && isCharacterUnlocked(save, requested)
+      ? requested
+      : defaultCharacterId;
 
   if (save.hub?.noEcho === true) {
     return { characterId, echo: null };
@@ -62,16 +68,20 @@ export function resolveHubSelection(save: SaveData): HubSelection {
  * Remember the hub choice in the saved data.
  *
  * The result is a new document; the input is never mutated. `writeSave`
- * sanitizes it again on the way out, so a bad character id cannot reach the
- * slot from here. Launching with no Echo is stored as a deliberate choice, so
- * the hub shows it as selected after a reload instead of falling back to the
- * automatic pick.
+ * sanitizes it again on the way out, so a bad or still-locked character id
+ * cannot reach the slot from here. Launching with no Echo is stored as a
+ * deliberate choice, so the hub shows it as selected after a reload instead of
+ * falling back to the automatic pick.
  */
 export function rememberHubSelection(save: SaveData, choice: HubChoice): SaveData {
+  const characterId = isCharacterUnlocked(save, choice.characterId)
+    ? choice.characterId
+    : defaultCharacterId;
+
   return {
     ...save,
     hub: {
-      characterId: choice.characterId,
+      characterId,
       selectedEchoAt: choice.echoCreatedAt,
       noEcho: choice.echoCreatedAt === null,
     },

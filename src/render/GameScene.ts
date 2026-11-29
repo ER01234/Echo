@@ -1,8 +1,16 @@
 import Phaser from 'phaser';
 import { startMusic } from '../audio/music';
 import type { MusicHandle } from '../audio/music';
+import { abilityDefinitions } from '../data/abilities';
 import { biomeDefinitions } from '../data/biomes';
 import type { BiomeId } from '../data/biomes';
+import {
+  characterBaseStats,
+  characterDefinitions,
+  characterOrStarter,
+  defaultCharacterId,
+} from '../data/characters';
+import type { CharacterId } from '../data/characters';
 import { echoCombatConfig } from '../data/echo';
 import type { EchoSnapshot } from '../data/echo';
 import { enemyDefinitions, enemyRing } from '../data/enemies';
@@ -14,18 +22,19 @@ import { mirrorConfig } from '../data/mirror';
 import { mutationConfig } from '../data/mutations';
 import { biomeMusicTrack, musicTracks } from '../data/music';
 import { palette } from '../data/palette';
-import { playerConfig, playerLimits, playerStats } from '../data/player';
+import { playerConfig, playerLimits } from '../data/player';
 import { SceneKey } from '../data/scenes';
 import type { RunOutcome } from '../data/run-end';
 import { simConfig } from '../data/sim';
 import { statusDefinitions } from '../data/statuses';
 import { uiFont } from '../data/typography';
-import { startingWeaponId, weaponDefinitions } from '../data/weapons';
+import { weaponDefinitions } from '../data/weapons';
 import type { OrbitWeaponDefinition, WeaponDefinition, WeaponId } from '../data/weapons';
 import { upgradeUi } from '../data/upgrade-ui';
 import type { PortalDefinition } from '../data/portals';
 import { resolveHubSelection } from '../meta/hub';
-import { loadSave } from '../meta/save';
+import { recordBossDefeat } from '../meta/progress';
+import { loadSave, writeSave } from '../meta/save';
 import { metaRunBonuses } from '../meta/tree';
 import type { MetaRunBonuses } from '../meta/tree';
 import { createLocalStorageSaveStorage } from '../meta/storage';
@@ -37,7 +46,7 @@ import { spawnEcho } from '../sim/echo';
 import type { InputState } from '../sim/input';
 import { spawnEnemyRing } from '../sim/enemy';
 import type { PlayerState } from '../sim/player';
-import { createPlayer, isPlayerInvulnerable } from '../sim/player';
+import { createPlayer, isPlayerInvulnerable, isPlayerShielded } from '../sim/player';
 import { applyPortalReward, rollPortals } from '../sim/portal';
 import { activateResonance } from '../sim/resonance';
 import { createRoom } from '../sim/room';
@@ -77,7 +86,7 @@ import { UpgradeChoice } from './UpgradeChoice';
 const PROJECTILE_POOL_SIZE = 64;
 const ENEMY_PROJECTILE_POOL_SIZE = 64;
 const SHARD_POOL_SIZE = 256;
-const SUMMON_POOL_SIZE = 4;
+const SUMMON_POOL_SIZE = 8;
 const PUDDLE_POOL_SIZE = 32;
 const HAZARD_POOL_SIZE = hazardConfig.maxActive;
 const EFFECT_POOL_SIZE = 64;
@@ -139,6 +148,8 @@ interface GameSceneData {
   readonly bossesDefeated?: number;
   /** Set by the elite portal; adds one extra elite to a wave room. */
   readonly eliteRoom?: boolean;
+  /** Character chosen in the hub; the saved pick is the fallback. */
+  readonly characterId?: CharacterId;
   /**
    * Echo handed over by the hub. `null` means "no Echo"; `undefined` (a run
    * started without the hub) falls back to the saved hub selection.
@@ -164,13 +175,22 @@ export class GameScene extends Phaser.Scene {
   private world!: World;
   private player!: PlayerState;
   private biomeId: BiomeId = 'ruins';
+  private characterId: CharacterId = defaultCharacterId;
+  private playerAccent = colors.echo;
   private bossesDefeated = 0;
+  /** Progress earned by the boss of the current room, shown on the next screen. */
+  private bossReward: { memoryGained: number; unlocked: readonly CharacterId[] } = {
+    memoryGained: 0,
+    unlocked: [],
+  };
   private music: MusicHandle | null = null;
   private runEcho: EchoSnapshot | null = null;
   private metaNodes: readonly string[] = [];
   private runBonuses: MetaRunBonuses = metaRunBonuses([]);
   private playerRing!: Phaser.GameObjects.Arc;
   private playerCore!: Phaser.GameObjects.Arc;
+  private shieldRing!: Phaser.GameObjects.Arc;
+  private slowAura!: Phaser.GameObjects.Arc;
   private echoGlow: Phaser.GameObjects.Arc | null = null;
   private echoRing: Phaser.GameObjects.Arc | null = null;
   private echoInner: Phaser.GameObjects.Arc | null = null;
@@ -203,8 +223,11 @@ export class GameScene extends Phaser.Scene {
   private debugOverlay: DebugOverlay | null = null;
   private keys!: ControlKeys;
   private dashKey!: Phaser.Input.Keyboard.Key;
+  private abilityKey!: Phaser.Input.Keyboard.Key;
   private restartKey!: Phaser.Input.Keyboard.Key;
   private pendingDash = false;
+  private pendingAbility = false;
+  private rightWasDown = false;
   private phase: 'combat' | 'portal' | 'choice' | 'over' = 'combat';
   private choice: UpgradeChoice | null = null;
   private portalChoice: PortalChoice | null = null;
@@ -218,6 +241,8 @@ export class GameScene extends Phaser.Scene {
 
     this.world = new World({ seed: simConfig.defaultRunSeed });
     this.biomeId = data.biomeId ?? biomeIdForRoom(roomIndex);
+    this.characterId = characterOrStarter(data.characterId ?? this.savedCharacterId());
+    this.playerAccent = toColor(palette[characterDefinitions[this.characterId].color]);
     this.bossesDefeated = clampBossesDefeated(data.bossesDefeated);
     this.runEcho = data.echo === undefined ? this.savedEcho() : data.echo;
     this.metaNodes = data.metaNodes ?? this.savedMetaNodes();
@@ -232,6 +257,7 @@ export class GameScene extends Phaser.Scene {
       tags,
       weapons,
       upgrades: data.upgradeIds,
+      abilityId: characterDefinitions[this.characterId].abilityId,
     });
 
     if (player === null) {
@@ -240,6 +266,9 @@ export class GameScene extends Phaser.Scene {
 
     this.player = player;
     this.pendingDash = false;
+    this.pendingAbility = false;
+    this.rightWasDown = false;
+    this.bossReward = { memoryGained: 0, unlocked: [] };
     this.phase = 'combat';
     this.choice = null;
     this.portalChoice = null;
@@ -304,13 +333,25 @@ export class GameScene extends Phaser.Scene {
     this.createAuraPool();
 
     this.playerRing = this.add
-      .circle(player.entity.x, player.entity.y, playerConfig.radius, colors.echo, 0.18)
-      .setStrokeStyle(3, colors.echo)
+      .circle(player.entity.x, player.entity.y, playerConfig.radius, this.playerAccent, 0.18)
+      .setStrokeStyle(3, this.playerAccent)
       .setDepth(10);
 
     this.playerCore = this.add
       .circle(player.entity.x, player.entity.y, playerConfig.radius * 0.35, colors.text, 1)
       .setDepth(11);
+
+    this.shieldRing = this.add
+      .circle(player.entity.x, player.entity.y, playerConfig.radius + 8, 0, 0)
+      .setStrokeStyle(3, toColor(palette.heal), 0.6)
+      .setDepth(12)
+      .setVisible(false);
+
+    this.slowAura = this.add
+      .circle(player.entity.x, player.entity.y, 230, 0, 0)
+      .setStrokeStyle(2, toColor(palette.echo), 0.25)
+      .setDepth(2)
+      .setVisible(false);
 
     this.createRunEcho();
 
@@ -353,13 +394,34 @@ export class GameScene extends Phaser.Scene {
 
     if (steps > 0) {
       this.pendingDash = false;
+      this.pendingAbility = false;
     }
 
     const { entity } = this.player;
-    const ringColor = isPlayerInvulnerable(this.player) ? colors.shock : colors.echo;
+    const ringColor = isPlayerInvulnerable(this.player) ? colors.shock : this.playerAccent;
 
     this.playerRing.setPosition(entity.x, entity.y).setStrokeStyle(3, ringColor);
     this.playerCore.setPosition(entity.x, entity.y);
+
+    const ability = abilityDefinitions[this.player.abilityId];
+    const shielded = isPlayerShielded(this.player);
+
+    this.shieldRing.setPosition(entity.x, entity.y).setVisible(shielded);
+
+    if (shielded) {
+      const maxShield = ability.kind === 'bastion' ? Math.max(1, ability.shield) : 1;
+      const strength = Math.min(1, this.player.shieldHp / maxShield);
+
+      this.shieldRing.setStrokeStyle(3, toColor(palette[ability.color]), 0.3 + strength * 0.45);
+    }
+
+    const slowLeft = this.world.enemySlowRemaining;
+
+    this.slowAura.setPosition(entity.x, entity.y).setVisible(slowLeft > 0);
+
+    if (slowLeft > 0) {
+      this.slowAura.setAlpha(Math.min(0.4, slowLeft * 0.12));
+    }
 
     this.syncEnemies();
     this.syncBossRing(time);
@@ -367,7 +429,7 @@ export class GameScene extends Phaser.Scene {
     this.syncTelegraphs();
     this.syncPuddles();
     this.syncHazards();
-    this.syncPool(this.summonCircles, this.world.summons);
+    this.syncSummons();
     this.syncOrbits();
     this.syncAuras();
     this.syncEcho();
@@ -407,7 +469,11 @@ export class GameScene extends Phaser.Scene {
       right: [key(Phaser.Input.Keyboard.KeyCodes.D), key(Phaser.Input.Keyboard.KeyCodes.RIGHT)],
     };
     this.dashKey = key(Phaser.Input.Keyboard.KeyCodes.SPACE);
+    this.abilityKey = key(Phaser.Input.Keyboard.KeyCodes.Q);
     this.restartKey = key(Phaser.Input.Keyboard.KeyCodes.R);
+    // Right mouse is the second ability binding from docs/02; without this the
+    // browser menu would open on every cast.
+    this.input.mouse?.disableContextMenu();
   }
 
   private readInput(): InputState {
@@ -417,10 +483,23 @@ export class GameScene extends Phaser.Scene {
       this.pendingDash = true;
     }
 
+    if (Phaser.Input.Keyboard.JustDown(this.abilityKey)) {
+      this.pendingAbility = true;
+    }
+
+    const rightDown = this.input.activePointer.rightButtonDown();
+
+    if (rightDown && !this.rightWasDown) {
+      this.pendingAbility = true;
+    }
+
+    this.rightWasDown = rightDown;
+
     return {
       moveX: Number(isDown(this.keys.right)) - Number(isDown(this.keys.left)),
       moveY: Number(isDown(this.keys.down)) - Number(isDown(this.keys.up)),
       dash: this.pendingDash,
+      ability: this.pendingAbility,
     };
   }
 
@@ -965,6 +1044,14 @@ export class GameScene extends Phaser.Scene {
     return resolveHubSelection(save).echo;
   }
 
+  /** Character the hub picked; used when the scene is started directly. */
+  private savedCharacterId(): CharacterId {
+    const storage = createLocalStorageSaveStorage();
+    const { save } = loadSave(storage);
+
+    return resolveHubSelection(save).characterId;
+  }
+
   /** Same fallback for the meta tree when the scene is started directly. */
   private savedMetaNodes(): readonly string[] {
     const storage = createLocalStorageSaveStorage();
@@ -973,18 +1060,18 @@ export class GameScene extends Phaser.Scene {
     return save.meta.purchasedNodes;
   }
 
-  /** Starting stats with the bought meta nodes already applied. */
+  /** Starting stats of the chosen character with the bought meta nodes applied. */
   private startingStats(): StatBlock {
-    const stats = new StatBlock(playerStats);
+    const stats = new StatBlock(characterBaseStats(this.characterId));
 
     stats.addModifiers(this.runBonuses.playerModifiers);
 
     return stats;
   }
 
-  /** Starting weapons: the Spark Wand plus whatever the tree unlocked. */
+  /** Starting weapons: the character's own plus whatever the tree unlocked. */
   private startingWeapons(): readonly WeaponId[] {
-    const weapons: WeaponId[] = [startingWeaponId];
+    const weapons: WeaponId[] = [characterDefinitions[this.characterId].startingWeaponId];
 
     for (const id of this.runBonuses.startingWeapons) {
       if (weapons.length >= playerLimits.maxWeapons) {
@@ -1297,6 +1384,30 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Spirits are tinted by their source: weapon summon or the Raise ability. */
+  private syncSummons(): void {
+    const summons = this.world.summons;
+
+    for (let i = 0; i < this.summonCircles.length; i += 1) {
+      const circle = this.summonCircles[i];
+
+      if (i >= summons.length) {
+        if (circle.visible) {
+          circle.setVisible(false);
+        }
+
+        continue;
+      }
+
+      const summon = summons[i];
+
+      circle
+        .setPosition(summon.entity.x, summon.entity.y)
+        .setFillStyle(toColor(palette[summon.profile.color]), 0.9)
+        .setVisible(true);
+    }
+  }
+
   /**
    * Freeze the room and offer the two post-room portals.
    *
@@ -1459,6 +1570,7 @@ export class GameScene extends Phaser.Scene {
       roomIndex,
       eliteRoom,
       biomeId: this.biomeId,
+      characterId: this.characterId,
       bossesDefeated: this.bossesDefeated,
       echo: this.runEcho,
       metaNodes: this.metaNodes,
@@ -1481,6 +1593,7 @@ export class GameScene extends Phaser.Scene {
     const bossesDefeated = Math.min(runStructure.biomesPerRun, this.bossesDefeated + 1);
 
     this.bossesDefeated = bossesDefeated;
+    this.awardBossProgress();
 
     if (isRunComplete(biomeIndexForRoom(roomIndex))) {
       this.endRun('victory');
@@ -1488,6 +1601,32 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.toStaging(roomIndex);
+  }
+
+  /**
+   * Pay the first-kill Memory and unlock the boss's character immediately.
+   *
+   * Doing it here instead of on the run-end screen matters: the Staging Ground
+   * lets the player abandon the run with `R`, and the Necromancer must stay
+   * unlocked even then. `recordBossDefeat` is idempotent, so a later run-end
+   * save cannot pay twice.
+   */
+  private awardBossProgress(): void {
+    const bossId = biomeDefinitions[this.biomeId].bossId;
+
+    if (bossId === null) {
+      return;
+    }
+
+    const storage = createLocalStorageSaveStorage();
+    const { save } = loadSave(storage);
+    const result = recordBossDefeat(save, bossId);
+
+    if (result.changed && !writeSave(storage, result.save)) {
+      console.warn('[progress] storage is unavailable; boss unlocks apply to this session only');
+    }
+
+    this.bossReward = { memoryGained: result.memoryGained, unlocked: result.unlocked };
   }
 
   /**
@@ -1515,6 +1654,9 @@ export class GameScene extends Phaser.Scene {
       tags: this.player.tags,
       echo: this.runEcho,
       metaNodes: this.metaNodes,
+      characterId: this.characterId,
+      memoryGained: this.bossReward.memoryGained,
+      unlockedCharacters: this.bossReward.unlocked,
       nextRoomIndex,
       bossesDefeated: this.bossesDefeated,
       clearedBiomeId: this.biomeId,
@@ -1544,6 +1686,9 @@ export class GameScene extends Phaser.Scene {
       weaponIds: this.player.weapons.map((weapon) => weapon.id),
       upgradeIds: this.player.upgrades,
       tags: this.player.tags.snapshot(),
+      characterId: this.characterId,
+      memoryGained: this.bossReward.memoryGained,
+      unlockedCharacters: this.bossReward.unlocked,
       hp: this.player.entity.hp,
       maxHp: this.player.entity.maxHp,
     });

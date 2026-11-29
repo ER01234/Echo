@@ -404,7 +404,7 @@ export function updateEnemies(world: World): void {
   }
 
   const target = player.entity;
-  const dt = world.fixedStep;
+  const dt = world.fixedStep * world.enemyTimeScale;
 
   for (const enemy of [...world.enemies]) {
     if (!enemy.entity.active) {
@@ -447,8 +447,8 @@ export function updateEnemies(world: World): void {
       enemy.phaseFor -= dt;
 
       if (enemy.phaseFor > TIMER_EPSILON) {
-        enemy.entity.vx = enemy.chargeX * charge.speed;
-        enemy.entity.vy = enemy.chargeY * charge.speed;
+        enemy.entity.vx = enemy.chargeX * charge.speed * world.enemyTimeScale;
+        enemy.entity.vy = enemy.chargeY * charge.speed * world.enemyTimeScale;
       } else {
         enemy.phase = 'chase';
         enemy.phaseFor = 0;
@@ -512,7 +512,7 @@ export function updateEnemies(world: World): void {
       }
     }
 
-    speed *= statusSpeedMultiplier(enemy.statuses);
+    speed *= statusSpeedMultiplier(enemy.statuses) * world.enemyTimeScale;
     enemy.entity.vx = moveX * speed;
     enemy.entity.vy = moveY * speed;
   }

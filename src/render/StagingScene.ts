@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { biomeDefinitions, biomeOrder } from '../data/biomes';
 import type { BiomeId } from '../data/biomes';
+import { characterDefinitions } from '../data/characters';
+import type { CharacterId } from '../data/characters';
 import { enemyDefinitions } from '../data/enemies';
 import type { EchoSnapshot } from '../data/echo';
 import { palette } from '../data/palette';
@@ -61,6 +63,12 @@ export interface StagingSceneData {
   readonly upgradeIds?: readonly string[];
   readonly echo?: EchoSnapshot | null;
   readonly metaNodes?: readonly string[];
+  /** Character carried through the run; the next room keeps the same body. */
+  readonly characterId?: CharacterId;
+  /** First-kill Memory paid by the boss that opened this stop. */
+  readonly memoryGained?: number;
+  /** Characters unlocked by that boss kill. */
+  readonly unlockedCharacters?: readonly CharacterId[];
   /** First room of the next biome; absent when the run is over. */
   readonly nextRoomIndex?: number;
   readonly bossesDefeated?: number;
@@ -76,6 +84,9 @@ interface CarriedBuild {
   readonly upgradeIds: readonly string[];
   readonly echo?: EchoSnapshot | null;
   readonly metaNodes?: readonly string[];
+  readonly characterId?: CharacterId;
+  readonly memoryGained: number;
+  readonly unlockedCharacters: readonly CharacterId[];
   readonly bossesDefeated: number;
 }
 
@@ -90,7 +101,12 @@ interface CarriedBuild {
 export class StagingScene extends Phaser.Scene {
   private state!: StagingState;
   private weaponIds: readonly WeaponId[] = [];
-  private build: CarriedBuild = { upgradeIds: [], bossesDefeated: 0 };
+  private build: CarriedBuild = {
+    upgradeIds: [],
+    memoryGained: 0,
+    unlockedCharacters: [],
+    bossesDefeated: 0,
+  };
   private healBlocked = false;
   private nextRoomIndex: number | null = null;
   private nextBiomeId: BiomeId | null = null;
@@ -119,6 +135,9 @@ export class StagingScene extends Phaser.Scene {
       upgradeIds: data.upgradeIds ?? [],
       echo: data.echo,
       metaNodes: data.metaNodes,
+      characterId: data.characterId,
+      memoryGained: data.memoryGained ?? 0,
+      unlockedCharacters: data.unlockedCharacters ?? [],
       bossesDefeated: data.bossesDefeated ?? 0,
     };
     this.healBlocked = this.build.upgradeIds.includes('bloodPact');
@@ -135,6 +154,16 @@ export class StagingScene extends Phaser.Scene {
     this.add
       .text(width / 2, 174, this.bossDefeatedLabel(clearedBiomeId), MUTED_STYLE)
       .setOrigin(0.5);
+
+    if (this.build.memoryGained > 0 || this.build.unlockedCharacters.length > 0) {
+      this.add
+        .text(width / 2, 196, this.progressLabel(), {
+          fontFamily: uiFont.stack,
+          fontSize: `${uiFont.sizes.debug}px`,
+          color: palette.shard,
+        })
+        .setOrigin(0.5);
+    }
 
     this.createCampfire(width / 2, stagingConfig.campfireY);
     this.createPanel(width / 2);
@@ -189,6 +218,25 @@ export class StagingScene extends Phaser.Scene {
     const title = bossId === null ? null : (enemyDefinitions[bossId].boss?.title ?? null);
 
     return title === null ? '' : replaceTokens(stagingConfig.bossDefeatedTemplate, { name: title });
+  }
+
+  /** "ПАМЯТЬ +1 · ОТКРЫТ: НЕКРОМАНТ", shown only on a first boss kill. */
+  private progressLabel(): string {
+    const parts: string[] = [];
+
+    if (this.build.memoryGained > 0) {
+      parts.push(`${stagingConfig.memoryLabel} +${this.build.memoryGained}`);
+    }
+
+    if (this.build.unlockedCharacters.length > 0) {
+      const names = this.build.unlockedCharacters
+        .map((id) => characterDefinitions[id].name)
+        .join(', ');
+
+      parts.push(`${stagingConfig.unlockedLabel}: ${names}`);
+    }
+
+    return parts.join(stagingConfig.separator);
   }
 
   private continueLabel(): string {
@@ -369,6 +417,7 @@ export class StagingScene extends Phaser.Scene {
       bossesDefeated: this.build.bossesDefeated,
       echo: this.build.echo,
       metaNodes: this.build.metaNodes,
+      characterId: this.build.characterId,
     });
   }
 

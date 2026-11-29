@@ -15,7 +15,9 @@ import { weaponDefinitions } from '../../src/data/weapons';
 import type { WeaponDefinition } from '../../src/data/weapons';
 
 function databaseWith(overrides: Partial<ContentDatabase>): ContentDatabase {
-  return { ...contentDatabase, ...overrides };
+  // Character validation needs the full weapon/ability registries; the broken
+  // data cases replace one category in isolation, so drop the roster there.
+  return { ...contentDatabase, characters: {}, ...overrides };
 }
 
 function issuesOf(database: ContentDatabase): string {

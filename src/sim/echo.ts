@@ -1,6 +1,6 @@
+import { characterBaseStats } from '../data/characters';
 import { echoCombatConfig } from '../data/echo';
 import type { EchoSnapshot } from '../data/echo';
-import { playerStats } from '../data/player';
 import type { StatModifier } from '../data/stats';
 import { upgradeDefinitions, upgradeModifiers } from '../data/upgrades';
 import type { UpgradeDefinition } from '../data/upgrades';
@@ -72,7 +72,7 @@ function knownUpgrade(id: string): UpgradeDefinition | undefined {
 }
 
 function createEchoStats(snapshot: EchoSnapshot): StatBlock {
-  const stats = new StatBlock(playerStats);
+  const stats = new StatBlock(characterBaseStats(snapshot.character));
 
   for (const id of snapshot.upgrades) {
     const upgrade = knownUpgrade(id);

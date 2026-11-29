@@ -1,3 +1,4 @@
+import type { AbilityId } from '../data/abilities';
 import { playerConfig, playerStats } from '../data/player';
 import { startingWeaponId } from '../data/weapons';
 import type { WeaponId } from '../data/weapons';
@@ -21,11 +22,19 @@ export interface PlayerState {
   readonly tags: TagCounter;
   /** Up to four equipped weapons, starting with the Spark Wand. */
   readonly weapons: EquippedWeapon[];
+  /** Signature ability bound to `Q` / right mouse. */
+  readonly abilityId: AbilityId;
   /** Picked passive upgrade ids in pick order; feeds the Echo snapshot. */
   readonly upgrades: string[];
   /** Projectile attacks fired this room; drives the Echo Strike mutation. */
   attackCount: number;
   alive: boolean;
+  /** Seconds before the signature ability may be used again. */
+  abilityCooldownFor: number;
+  /** Damage the Bastion shield still absorbs; zero when it is down. */
+  shieldHp: number;
+  /** Seconds until the shield expires; zero when it is down. */
+  shieldFor: number;
   /** Seconds of invulnerability left. */
   invulnerableFor: number;
   /** Seconds until the dash is ready again. */
@@ -50,6 +59,8 @@ export interface CreatePlayerOptions {
   weapons?: readonly WeaponId[];
   /** Upgrades already picked, carried across room restarts. */
   upgrades?: readonly string[];
+  /** Signature ability; the Chronicker's Pause is used when omitted. */
+  abilityId?: AbilityId;
 }
 
 interface MoveIntent {
@@ -114,9 +125,13 @@ export function createPlayer(world: World, options: CreatePlayerOptions = {}): P
     stats,
     tags: options.tags ?? new TagCounter(),
     weapons: (options.weapons ?? [startingWeaponId]).map(createWeaponState),
+    abilityId: options.abilityId ?? 'pause',
     upgrades: [...(options.upgrades ?? [])],
     attackCount: 0,
     alive: true,
+    abilityCooldownFor: 0,
+    shieldHp: 0,
+    shieldFor: 0,
     invulnerableFor: 0,
     dashCooldownFor: 0,
     dashTimeLeft: 0,
@@ -134,6 +149,11 @@ export function createPlayer(world: World, options: CreatePlayerOptions = {}): P
 /** True while the dash or its follow-up invulnerability window is active. */
 export function isPlayerInvulnerable(player: PlayerState): boolean {
   return player.invulnerableFor > 0;
+}
+
+/** True while the Bastion shield can still absorb a hit. */
+export function isPlayerShielded(player: PlayerState): boolean {
+  return player.shieldFor > 0 && player.shieldHp > 0;
 }
 
 /** True while the dash burst is moving the player. */
@@ -163,6 +183,15 @@ export function updatePlayer(player: PlayerState, input: InputState, dt: number)
 
   player.invulnerableFor = decay(player.invulnerableFor, dt);
   player.dashCooldownFor = decay(player.dashCooldownFor, dt);
+  player.abilityCooldownFor = decay(player.abilityCooldownFor, dt);
+
+  if (player.shieldFor > 0) {
+    player.shieldFor = decay(player.shieldFor, dt);
+
+    if (player.shieldFor <= 0) {
+      player.shieldHp = 0;
+    }
+  }
 
   const intent = readIntent(input);
 
@@ -244,8 +273,26 @@ export function damagePlayer(player: PlayerState, amount: number): number {
     return 0;
   }
 
+  let remaining = amount;
+
+  if (player.shieldFor > 0 && player.shieldHp > 0) {
+    const absorbed = Math.min(player.shieldHp, remaining);
+
+    player.shieldHp -= absorbed;
+    remaining -= absorbed;
+
+    if (player.shieldHp <= 0) {
+      player.shieldHp = 0;
+      player.shieldFor = 0;
+    }
+
+    if (remaining <= 0) {
+      return 0;
+    }
+  }
+
   const before = player.entity.hp;
-  const after = Math.max(0, before - amount);
+  const after = Math.max(0, before - remaining);
 
   player.entity.hp = after;
 
@@ -260,6 +307,8 @@ function killPlayer(player: PlayerState): void {
   player.alive = false;
   player.dashTimeLeft = 0;
   player.invulnerableFor = 0;
+  player.shieldHp = 0;
+  player.shieldFor = 0;
   player.entity.vx = 0;
   player.entity.vy = 0;
   player.world.despawn(player.entity);

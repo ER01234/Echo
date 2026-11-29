@@ -1,7 +1,13 @@
 import Phaser from 'phaser';
-import { characterDefinitions, characterRoster, defaultCharacterId } from '../data/characters';
+import {
+  characterAbilityName,
+  characterDefinitions,
+  characterRoster,
+  defaultCharacterId,
+} from '../data/characters';
 import type { CharacterDefinition, CharacterId } from '../data/characters';
 import type { EchoSnapshot } from '../data/echo';
+import { enemyDefinitions } from '../data/enemies';
 import { hubConfig } from '../data/hub';
 import { palette } from '../data/palette';
 import { depthNumerals } from '../data/run-end';
@@ -11,6 +17,7 @@ import { tagLabels, tagPaletteKeys } from '../data/tags';
 import { uiFont } from '../data/typography';
 import { weaponDefinitions } from '../data/weapons';
 import { rememberHubSelection, resolveHubSelection } from '../meta/hub';
+import { characterPrice, isCharacterUnlocked, purchaseCharacter } from '../meta/progress';
 import { loadSave, writeSave } from '../meta/save';
 import type { SaveStorage } from '../meta/save';
 import { createLocalStorageSaveStorage } from '../meta/storage';
@@ -46,8 +53,9 @@ function toColor(css: string): number {
  * reads and renders the save: the selection rules live in `meta/hub.ts`, so the
  * run and the hub always agree on which ghost joins.
  *
- * The roster shows all four characters; only the Chronicker is unlocked until
- * task 4.4, so the locked cards are visible but inert (the requested behaviour).
+ * The roster shows all four characters. Task 4.4 makes them all playable, but
+ * the locked entries still show their unlock rule: Necromancer after the first
+ * boss, Warden after the second, Pyromancer bought for Memory.
  */
 export class HubScene extends Phaser.Scene {
   private storage!: SaveStorage;
@@ -69,7 +77,7 @@ export class HubScene extends Phaser.Scene {
     super({ key: SceneKey.Hub });
   }
 
-  create(): void {
+  create(data: { purchased?: CharacterId } = {}): void {
     this.storage = createLocalStorageSaveStorage();
 
     const { save } = loadSave(this.storage);
@@ -92,6 +100,14 @@ export class HubScene extends Phaser.Scene {
     this.createActions();
     this.bindKeys();
     this.renderSelection();
+
+    if (data.purchased !== undefined) {
+      const definition = characterDefinitions[data.purchased];
+
+      this.statusText.setText(
+        replaceTokens(hubConfig.purchaseDoneTemplate, { name: definition.name }),
+      );
+    }
   }
 
   override update(): void {
@@ -154,7 +170,7 @@ export class HubScene extends Phaser.Scene {
       palette.shard,
     ).setOrigin(1, 0);
 
-    // "Memory" is not awarded yet (task 4.6), so it honestly reads zero.
+    // Memory is paid by the first kill of each boss (task 4.4).
     this.text(
       layout.currencyX,
       layout.memoryY,
@@ -209,18 +225,20 @@ export class HubScene extends Phaser.Scene {
         layout.characterHeight,
       );
       const accent = toColor(palette[definition.color]);
+      const unlocked = isCharacterUnlocked(this.save, definition.id);
+      const price = characterPrice(definition.id);
       const name = this.text(
         x,
         layout.characterTop + layout.cardTitleOffset,
         definition.name,
         sizes.cardTitle,
-        definition.playable ? palette[definition.color] : palette.muted,
+        unlocked ? palette[definition.color] : palette.muted,
       ).setOrigin(0.5, 0);
 
       this.text(
         x,
         layout.characterTop + layout.cardLineOffset,
-        `${hubConfig.abilityLabel}: ${definition.abilityName}`,
+        `${hubConfig.abilityLabel}: ${characterAbilityName(definition.id)}`,
         sizes.cardLine,
         palette.muted,
       ).setOrigin(0.5, 0);
@@ -230,12 +248,22 @@ export class HubScene extends Phaser.Scene {
         layout.characterTop + layout.cardBodyOffset,
         definition.description,
         sizes.body,
-        definition.playable ? palette.text : palette.muted,
+        unlocked ? palette.text : palette.muted,
       )
         .setOrigin(0.5, 0)
         .setAlign('center')
         .setWordWrapWidth(layout.characterWidth - layout.padding * 2, true)
         .setLineSpacing(4);
+
+      if (!unlocked) {
+        this.text(
+          x,
+          layout.characterTop + layout.characterHeight - 10,
+          this.requirementLabel(definition),
+          sizes.body,
+          price === null ? palette.muted : palette.shard,
+        ).setOrigin(0.5, 1);
+      }
 
       const badge = this.text(
         x + layout.characterWidth / 2 - layout.padding,
@@ -245,15 +273,39 @@ export class HubScene extends Phaser.Scene {
         palette.muted,
       ).setOrigin(1, 0);
 
-      if (definition.playable) {
+      // Unlocked cards select; Memory cards also buy. Boss-locked cards stay
+      // inert until the kill happens, but still show what is required.
+      if (unlocked || price !== null) {
         frame.setInteractive({ useHandCursor: true });
         frame.on('pointerover', () => frame.setStrokeStyle(2, accent));
         frame.on('pointerout', () => this.renderSelection());
-        frame.on('pointerdown', () => this.selectCharacter(definition.id));
+        frame.on('pointerdown', () => this.chooseCharacter(definition.id));
       }
 
       this.characterCells.push({ definition, frame, name, badge, accent });
     });
+  }
+
+  private requirementLabel(definition: CharacterDefinition): string {
+    const unlock = definition.unlock;
+
+    if (unlock.kind === 'memory') {
+      const template =
+        this.save.meta.memory >= unlock.cost
+          ? hubConfig.unlockMemoryTemplate
+          : hubConfig.unlockMemoryPoorTemplate;
+
+      return replaceTokens(template, { cost: String(unlock.cost) });
+    }
+
+    if (unlock.kind === 'boss') {
+      const boss = enemyDefinitions[unlock.bossId];
+      const title = (boss as { boss?: { title?: string } }).boss?.title ?? boss.name;
+
+      return replaceTokens(hubConfig.unlockBossTemplate, { name: title });
+    }
+
+    return '';
   }
 
   private createEchoCards(): void {
@@ -507,13 +559,35 @@ export class HubScene extends Phaser.Scene {
     this.scene.start(SceneKey.Altar, {});
   }
 
-  private selectCharacter(id: CharacterId): void {
-    if (!characterDefinitions[id].playable) {
+  private chooseCharacter(id: CharacterId): void {
+    if (isCharacterUnlocked(this.save, id)) {
+      this.characterId = id;
+      this.renderSelection();
       return;
     }
 
-    this.characterId = id;
-    this.renderSelection();
+    const price = characterPrice(id);
+
+    if (price === null) {
+      return;
+    }
+
+    const result = purchaseCharacter(this.save, id);
+
+    if (!result.purchased) {
+      this.statusText.setText(
+        replaceTokens(hubConfig.purchaseFailedTemplate, { cost: String(price) }),
+      );
+      return;
+    }
+
+    if (!writeSave(this.storage, result.save)) {
+      this.statusText.setText(hubConfig.saveFailedLabel);
+      return;
+    }
+
+    this.launching = true;
+    this.scene.restart({ purchased: id });
   }
 
   private selectEchoCell(index: number): void {
@@ -534,18 +608,15 @@ export class HubScene extends Phaser.Scene {
   private renderSelection(): void {
     for (const cell of this.characterCells) {
       const selected = cell.definition.id === this.characterId;
-      const accent = cell.definition.playable ? cell.accent : toColor(palette.line);
+      const unlocked = isCharacterUnlocked(this.save, cell.definition.id);
+      const accent = unlocked ? cell.accent : toColor(palette.line);
 
       cell.frame.setStrokeStyle(selected ? 3 : 1, selected ? toColor(palette.echo) : accent, 1);
       cell.name.setColor(
-        selected
-          ? palette.echo
-          : cell.definition.playable
-            ? palette[cell.definition.color]
-            : palette.muted,
+        selected ? palette.echo : unlocked ? palette[cell.definition.color] : palette.muted,
       );
       cell.badge.setText(
-        selected ? hubConfig.selectedLabel : cell.definition.playable ? '' : hubConfig.lockedLabel,
+        selected ? hubConfig.selectedLabel : unlocked ? '' : hubConfig.lockedLabel,
       );
       cell.badge.setColor(selected ? palette.echo : palette.muted);
     }
@@ -617,6 +688,11 @@ export class HubScene extends Phaser.Scene {
       console.warn('[hub] storage is unavailable; the pick applies to this run only');
     }
 
-    this.scene.start(SceneKey.Game, { echo });
+    this.scene.start(SceneKey.Game, { echo, characterId: this.characterId });
   }
+}
+
+/** Fill `{token}` slots in a copy template. */
+function replaceTokens(template: string, tokens: Readonly<Record<string, string>>): string {
+  return template.replace(/\{(\w+)\}/g, (match, token: string) => tokens[token] ?? match);
 }

@@ -1,5 +1,6 @@
 import { roomConfig } from '../data/room';
 import { simConfig } from '../data/sim';
+import { updateAbility } from './ability';
 import type { BossState } from './boss';
 import { updateBoss } from './boss';
 import type { EffectState } from './effects';
@@ -162,6 +163,41 @@ export class World {
   /** Shards collected during this run. */
   shardsCollected = 0;
 
+  /**
+   * Speed multiplier applied to hostile bodies and their attack timers.
+   *
+   * `1` normally; the Chronicker's Pause lowers it for a few seconds. Kept as a
+   * public number so `updateEnemies` and `updateBoss` can scale their own step
+   * without importing the ability module.
+   */
+  enemyTimeScale = 1;
+
+  private enemySlowFor = 0;
+  private enemySlowFactor = 1;
+
+  /** Seconds left on the hostile time slow; the HUD may show it. */
+  get enemySlowRemaining(): number {
+    return this.enemySlowFor;
+  }
+
+  /**
+   * Slow hostile bodies for a while.
+   *
+   * The strongest slow wins while several overlap, and the longer remaining
+   * duration is kept, so casting Pause twice does not stack into a freeze.
+   */
+  slowEnemies(factor: number, duration: number): void {
+    const safeFactor = Number.isFinite(factor) ? Math.max(0.05, Math.min(1, factor)) : 1;
+    const safeDuration = Number.isFinite(duration) ? Math.max(0, duration) : 0;
+
+    if (safeDuration <= 0 || safeFactor >= 1) {
+      return;
+    }
+
+    this.enemySlowFactor = Math.min(this.enemySlowFor > 0 ? this.enemySlowFactor : 1, safeFactor);
+    this.enemySlowFor = Math.max(this.enemySlowFor, safeDuration);
+  }
+
   /** Seconds left in the current room; 0 once the timer has expired. */
   get roomTimeLeft(): number {
     const room = this.room;
@@ -310,6 +346,9 @@ export class World {
       updatePlayer(player, input, this.fixedStep);
     }
 
+    updateAbility(this, input.ability === true);
+    // Set after the ability so a Pause cast slows the enemies on the same step.
+    this.enemyTimeScale = this.enemySlowFor > 0 ? this.enemySlowFactor : 1;
     updateRoom(this);
     updateStatuses(this);
     updateEnemies(this);
@@ -327,6 +366,14 @@ export class World {
     updateEnemyContacts(this);
     updateHazards(this);
     updateEffects(this);
+
+    if (this.enemySlowFor > 0) {
+      this.enemySlowFor = Math.max(0, this.enemySlowFor - this.fixedStep);
+
+      if (this.enemySlowFor <= 0) {
+        this.enemySlowFactor = 1;
+      }
+    }
   }
 
   /**

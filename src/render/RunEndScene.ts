@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { characterDefinitions, defaultCharacterId } from '../data/characters';
+import type { CharacterId } from '../data/characters';
 import { echoConfig } from '../data/echo';
 import type { EchoSnapshot } from '../data/echo';
 import { palette } from '../data/palette';
@@ -36,6 +38,12 @@ export interface RunEndSceneData {
   readonly tags?: TagCounts;
   readonly hp?: number;
   readonly maxHp?: number;
+  /** Character the run used; stored in the Echo snapshot. */
+  readonly characterId?: CharacterId;
+  /** First-kill Memory paid by the final boss (or an earlier one). */
+  readonly memoryGained?: number;
+  /** Characters unlocked by the boss kill that ended the run. */
+  readonly unlockedCharacters?: readonly CharacterId[];
 }
 
 function toColor(css: string): number {
@@ -76,6 +84,9 @@ export class RunEndScene extends Phaser.Scene {
   private hp = 100;
   private maxHp = 100;
   private bossesDefeated = 0;
+  private characterId: CharacterId = defaultCharacterId;
+  private memoryGained = 0;
+  private unlockedCharacters: readonly CharacterId[] = [];
   private orbitMarkers: Phaser.GameObjects.Rectangle[] = [];
   private echoCenter = { x: 0, y: 0 };
   private advanceKeys: Phaser.Input.Keyboard.Key[] = [];
@@ -94,6 +105,9 @@ export class RunEndScene extends Phaser.Scene {
     this.hp = data.hp ?? 100;
     this.maxHp = data.maxHp ?? 100;
     this.bossesDefeated = data.bossesDefeated ?? (data.outcome === 'victory' ? 1 : 0);
+    this.characterId = data.characterId ?? defaultCharacterId;
+    this.memoryGained = data.memoryGained ?? 0;
+    this.unlockedCharacters = data.unlockedCharacters ?? [];
 
     const roomIndex = data.roomIndex ?? 0;
     const storage = createLocalStorageSaveStorage();
@@ -122,6 +136,7 @@ export class RunEndScene extends Phaser.Scene {
       tags: this.tags,
       depthIndex: roomIndex,
       createdAt: Date.now(),
+      character: this.characterId,
     });
 
     const persisted = this.persistRun(save);
@@ -504,17 +519,29 @@ export class RunEndScene extends Phaser.Scene {
     return `${runEndConfig.echoBornLabel}${runEndConfig.statusSeparator}${runEndConfig.echoSlotLabel} ${this.echoSlot} ${runEndConfig.echoOf} ${echoConfig.maxSlots}`;
   }
 
-  /** Save confirmation, with the evicted Echo when the store was full. */
+  /** Save confirmation, with the evicted Echo and boss progress when present. */
   private saveStatusLabel(): string {
     if (!this.saved) {
       return runEndConfig.saveFailedLabel;
     }
 
-    if (this.evictedName === null) {
-      return runEndConfig.savedLabel;
+    const parts: string[] = [runEndConfig.savedLabel];
+
+    if (this.evictedName !== null) {
+      parts.push(`${runEndConfig.evictedLabel}: ${this.evictedName}`);
     }
 
-    return `${runEndConfig.savedLabel}${runEndConfig.statusSeparator}${runEndConfig.evictedLabel}: ${this.evictedName}`;
+    if (this.memoryGained > 0) {
+      parts.push(`${runEndConfig.memoryLabel} +${this.memoryGained}`);
+    }
+
+    if (this.unlockedCharacters.length > 0) {
+      const names = this.unlockedCharacters.map((id) => characterDefinitions[id].name).join(', ');
+
+      parts.push(`${runEndConfig.unlockedLabel}: ${names}`);
+    }
+
+    return parts.join(runEndConfig.statusSeparator);
   }
 
   private depthValue(): string {
@@ -597,6 +624,7 @@ export class RunEndScene extends Phaser.Scene {
       maxHp: this.maxHp,
       shards: this.runShards,
       weaponIds: this.weaponIds,
+      characterId: this.characterId,
     });
   }
 
