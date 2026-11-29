@@ -1,6 +1,7 @@
 import type { AbilityId } from '../data/abilities';
-import { playerConfig, playerStats } from '../data/player';
+import { playerConfig, playerStats, reviveConfig } from '../data/player';
 import { startingWeaponId } from '../data/weapons';
+import { spawnEffect } from './effects';
 import type { WeaponId } from '../data/weapons';
 import type { Entity } from './entity';
 import { Team } from './entity';
@@ -28,6 +29,8 @@ export interface PlayerState {
   readonly upgrades: string[];
   /** Projectile attacks fired this room; drives the Echo Strike mutation. */
   attackCount: number;
+  /** Second Wind charges left; each one turns a lethal hit into a revive. */
+  revives: number;
   alive: boolean;
   /** Seconds before the signature ability may be used again. */
   abilityCooldownFor: number;
@@ -61,6 +64,8 @@ export interface CreatePlayerOptions {
   upgrades?: readonly string[];
   /** Signature ability; the Chronicker's Pause is used when omitted. */
   abilityId?: AbilityId;
+  /** Second Wind charges for this run; none by default. */
+  revives?: number;
 }
 
 interface MoveIntent {
@@ -128,6 +133,7 @@ export function createPlayer(world: World, options: CreatePlayerOptions = {}): P
     abilityId: options.abilityId ?? 'pause',
     upgrades: [...(options.upgrades ?? [])],
     attackCount: 0,
+    revives: Math.max(0, Math.floor(options.revives ?? 0)),
     alive: true,
     abilityCooldownFor: 0,
     shieldHp: 0,
@@ -297,10 +303,39 @@ export function damagePlayer(player: PlayerState, amount: number): number {
   player.entity.hp = after;
 
   if (after === 0) {
+    if (before > 0 && player.revives > 0) {
+      revivePlayer(player);
+
+      return before;
+    }
+
     killPlayer(player);
   }
 
   return before - after;
+}
+
+/**
+ * Spend one Second Wind charge instead of dying.
+ *
+ * The body stays in the world, the player comes back at a share of max HP and
+ * gets a short invulnerability period. The visual ring is a simulation effect,
+ * so the renderer needs no special case.
+ */
+function revivePlayer(player: PlayerState): void {
+  player.revives -= 1;
+  player.entity.hp = Math.max(1, Math.ceil(player.entity.maxHp * reviveConfig.hpFraction));
+  player.invulnerableFor = Math.max(player.invulnerableFor, reviveConfig.invulnerability);
+  player.entity.vx = 0;
+  player.entity.vy = 0;
+
+  spawnEffect(player.world, {
+    x: player.entity.x,
+    y: player.entity.y,
+    radius: reviveConfig.effectRadius,
+    color: 'heal',
+    duration: reviveConfig.effectDuration,
+  });
 }
 
 function killPlayer(player: PlayerState): void {
@@ -309,6 +344,7 @@ function killPlayer(player: PlayerState): void {
   player.invulnerableFor = 0;
   player.shieldHp = 0;
   player.shieldFor = 0;
+  player.revives = 0;
   player.entity.vx = 0;
   player.entity.vy = 0;
   player.world.despawn(player.entity);

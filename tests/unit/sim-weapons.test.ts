@@ -192,6 +192,15 @@ describe('post-room weapon card', () => {
     expect(cards.every((card) => card.kind === 'upgrade')).toBe(true);
   });
 
+  it('offers four distinct cards when the meta node widens the choice', () => {
+    const world = makeWorld();
+    const player = makePlayer(world, ['sparkWand', 'fireball', 'thorns', 'orbitBlades']);
+    const cards = createRoomChoice(42, 0, 0, player, 4);
+
+    expect(cards).toHaveLength(4);
+    expect(new Set(cards.map((card) => card.id)).size).toBe(4);
+  });
+
   it('is deterministic and avoids duplicate cards', () => {
     const worldA = makeWorld();
     const worldB = makeWorld();

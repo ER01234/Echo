@@ -152,7 +152,13 @@ describe('nextNodeInBranch', () => {
   });
 
   it('returns null when a branch is complete', () => {
-    const complete = saveWith(0, ['sturdyBones', 'swiftStep', 'thickHide']);
+    const complete = saveWith(0, [
+      'sturdyBones',
+      'swiftStep',
+      'thickHide',
+      'secondWind',
+      'lastBastion',
+    ]);
 
     expect(nextNodeInBranch(complete, 'survival')).toBeNull();
   });
@@ -175,6 +181,8 @@ describe('metaRunBonuses', () => {
     expect(empty.echoModifiers).toEqual([]);
     expect(empty.startingWeapons).toEqual([]);
     expect(empty.echoPower).toBe(0);
+    expect(empty.revives).toBe(0);
+    expect(empty.extraChoices).toBe(0);
     expect(empty.shardMultiplier).toBe(1);
     expect(junk.playerModifiers).toHaveLength(1);
   });
@@ -210,16 +218,39 @@ describe('metaRunBonuses', () => {
   });
 
   it('adds up the Echo power nodes and collects Echo stats', () => {
-    const bonuses = metaRunBonuses(['strongMemory', 'phantomRhythm', 'deepMemory']);
+    const bonuses = metaRunBonuses([
+      'strongMemory',
+      'phantomRhythm',
+      'deepMemory',
+      'phantomMight',
+      'eternalMemory',
+    ]);
 
-    expect(bonuses.echoPower).toBeCloseTo(0.25);
+    expect(bonuses.echoPower).toBeCloseTo(0.5);
     expect(bonuses.echoModifiers).toEqual([
       { stat: 'attackSpeed', kind: 'addPct', value: 0.15, source: 'phantomRhythm' },
+      { stat: 'damage', kind: 'addPct', value: 0.2, source: 'phantomMight' },
     ]);
+  });
+
+  it('grants the revive and the fourth card from their nodes', () => {
+    expect(metaRunBonuses(['secondWind']).revives).toBe(1);
+    expect(metaRunBonuses(['wideChoice']).extraChoices).toBe(1);
+    expect(metaRunBonuses(['secondWind', 'wideChoice']).revives).toBe(1);
+    expect(metaRunBonuses(['secondWind', 'wideChoice']).extraChoices).toBe(1);
+  });
+
+  it('counts a duplicated node once', () => {
+    const bonuses = metaRunBonuses(['secondWind', 'secondWind', 'wideChoice', 'wideChoice']);
+
+    expect(bonuses.revives).toBe(1);
+    expect(bonuses.extraChoices).toBe(1);
   });
 
   it('turns the shard node into a multiplier', () => {
     expect(metaRunBonuses(['scavenger']).shardMultiplier).toBeCloseTo(1.15);
+    expect(metaRunBonuses(['goldenTouch']).shardMultiplier).toBeCloseTo(1.25);
+    expect(metaRunBonuses(['scavenger', 'goldenTouch']).shardMultiplier).toBeCloseTo(1.4);
   });
 
   it('applies the player modifiers to the starting stat block', () => {

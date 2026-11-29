@@ -255,6 +255,48 @@ describe('player', () => {
     expect(damagePlayer(player, 10)).toBe(0);
   });
 
+  it('spends one Second Wind charge instead of dying', () => {
+    const world = makeWorld();
+    const player = createPlayer(world, { revives: 1 });
+
+    if (player === null) {
+      throw new Error('expected a spawnable player');
+    }
+
+    expect(damagePlayer(player, playerStats.maxHp * 2)).toBe(playerStats.maxHp);
+    expect(player.alive).toBe(true);
+    expect(player.entity.active).toBe(true);
+    expect(player.entity.hp).toBe(Math.ceil(playerStats.maxHp * 0.5));
+    expect(player.revives).toBe(0);
+    expect(isPlayerInvulnerable(player)).toBe(true);
+    expect(world.effects.some((effect) => effect.color === 'heal')).toBe(true);
+  });
+
+  it('dies after the last Second Wind charge is spent', () => {
+    const world = makeWorld();
+    const player = createPlayer(world, { revives: 1 });
+
+    if (player === null) {
+      throw new Error('expected a spawnable player');
+    }
+
+    damagePlayer(player, playerStats.maxHp);
+    expect(player.alive).toBe(true);
+
+    player.invulnerableFor = 0;
+    damagePlayer(player, playerStats.maxHp);
+
+    expect(player.alive).toBe(false);
+    expect(player.entity.active).toBe(false);
+    expect(player.revives).toBe(0);
+  });
+
+  it('does not spawn a revive charge without the meta node', () => {
+    const { player } = makePlayer();
+
+    expect(player.revives).toBe(0);
+  });
+
   it('rejects negative or non-finite damage', () => {
     const { player } = makePlayer();
 

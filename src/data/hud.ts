@@ -20,10 +20,13 @@ export const hud = {
   resonanceOffsetY: 12,
   /** Vertical offset of the ability line below the resonance line, pixels. */
   abilityOffsetY: 20,
+  /** Vertical offset of the revive line below the ability line, pixels. */
+  reviveOffsetY: 20,
   /** Ability HUD copy. */
   abilityKeyLabel: 'Q',
   abilityReady: 'ГОТОВО',
   shieldLabel: 'ЩИТ',
+  reviveLabel: 'ВТОРОЕ ДЫХАНИЕ',
   separator: ' · ',
   /** Boss bar width, pixels. */
   bossBarWidth: 420,

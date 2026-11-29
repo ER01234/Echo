@@ -150,6 +150,8 @@ interface GameSceneData {
   readonly eliteRoom?: boolean;
   /** Character chosen in the hub; the saved pick is the fallback. */
   readonly characterId?: CharacterId;
+  /** Second Wind charges left; `undefined` starts from the meta tree. */
+  readonly revivesLeft?: number;
   /**
    * Echo handed over by the hub. `null` means "no Echo"; `undefined` (a run
    * started without the hub) falls back to the saved hub selection.
@@ -258,6 +260,7 @@ export class GameScene extends Phaser.Scene {
       weapons,
       upgrades: data.upgradeIds,
       abilityId: characterDefinitions[this.characterId].abilityId,
+      revives: data.revivesLeft ?? this.runBonuses.revives,
     });
 
     if (player === null) {
@@ -1525,6 +1528,7 @@ export class GameScene extends Phaser.Scene {
       room.roomIndex,
       this.player.stats.get('luck'),
       this.player,
+      3 + this.runBonuses.extraChoices,
     );
 
     if (cards.length === 0) {
@@ -1571,6 +1575,7 @@ export class GameScene extends Phaser.Scene {
       eliteRoom,
       biomeId: this.biomeId,
       characterId: this.characterId,
+      revivesLeft: this.player.revives,
       bossesDefeated: this.bossesDefeated,
       echo: this.runEcho,
       metaNodes: this.metaNodes,
@@ -1655,6 +1660,7 @@ export class GameScene extends Phaser.Scene {
       echo: this.runEcho,
       metaNodes: this.metaNodes,
       characterId: this.characterId,
+      revivesLeft: this.player.revives,
       memoryGained: this.bossReward.memoryGained,
       unlockedCharacters: this.bossReward.unlocked,
       nextRoomIndex,
@@ -1687,6 +1693,7 @@ export class GameScene extends Phaser.Scene {
       upgradeIds: this.player.upgrades,
       tags: this.player.tags.snapshot(),
       characterId: this.characterId,
+      revivesLeft: this.player.revives,
       memoryGained: this.bossReward.memoryGained,
       unlockedCharacters: this.bossReward.unlocked,
       hp: this.player.entity.hp,

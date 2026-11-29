@@ -40,6 +40,8 @@ export interface RunEndSceneData {
   readonly maxHp?: number;
   /** Character the run used; stored in the Echo snapshot. */
   readonly characterId?: CharacterId;
+  /** Second Wind charges left after the run. */
+  readonly revivesLeft?: number;
   /** First-kill Memory paid by the final boss (or an earlier one). */
   readonly memoryGained?: number;
   /** Characters unlocked by the boss kill that ended the run. */
@@ -85,6 +87,7 @@ export class RunEndScene extends Phaser.Scene {
   private maxHp = 100;
   private bossesDefeated = 0;
   private characterId: CharacterId = defaultCharacterId;
+  private revivesLeft = 0;
   private memoryGained = 0;
   private unlockedCharacters: readonly CharacterId[] = [];
   private orbitMarkers: Phaser.GameObjects.Rectangle[] = [];
@@ -106,6 +109,7 @@ export class RunEndScene extends Phaser.Scene {
     this.maxHp = data.maxHp ?? 100;
     this.bossesDefeated = data.bossesDefeated ?? (data.outcome === 'victory' ? 1 : 0);
     this.characterId = data.characterId ?? defaultCharacterId;
+    this.revivesLeft = data.revivesLeft ?? 0;
     this.memoryGained = data.memoryGained ?? 0;
     this.unlockedCharacters = data.unlockedCharacters ?? [];
 
@@ -625,6 +629,7 @@ export class RunEndScene extends Phaser.Scene {
       shards: this.runShards,
       weaponIds: this.weaponIds,
       characterId: this.characterId,
+      revivesLeft: this.revivesLeft,
     });
   }
 

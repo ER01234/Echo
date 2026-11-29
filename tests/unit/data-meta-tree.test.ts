@@ -24,9 +24,9 @@ describe('meta tree data', () => {
     }
   });
 
-  it('ships the twelve nodes of task 3.7', () => {
-    expect(metaNodeIds).toHaveLength(12);
-    expect(metaNodes).toHaveLength(12);
+  it('ships the twenty nodes of task 4.5', () => {
+    expect(metaNodeIds).toHaveLength(20);
+    expect(metaNodes).toHaveLength(20);
     expect(Object.keys(metaNodeDefinitions)).toEqual([...metaNodeIds]);
   });
 
@@ -42,22 +42,24 @@ describe('meta tree data', () => {
     }
   });
 
-  it('gives every branch exactly three tiers in order', () => {
+  it('gives every branch exactly five tiers in order', () => {
     for (const branch of metaBranches) {
       const nodes = nodesOfBranch(branch);
 
-      expect(nodes.map((node) => node.tier)).toEqual([1, 2, 3]);
+      expect(nodes.map((node) => node.tier)).toEqual([1, 2, 3, 4, 5]);
       expect(nodes.every((node) => node.branch === branch)).toBe(true);
     }
   });
 
   it('chains each tier to the previous one inside its branch', () => {
     for (const branch of metaBranches) {
-      const [first, second, third] = nodesOfBranch(branch);
+      const nodes = nodesOfBranch(branch);
 
-      expect(first.requires).toBeNull();
-      expect(second.requires).toBe(first.id);
-      expect(third.requires).toBe(second.id);
+      expect(nodes[0].requires).toBeNull();
+
+      for (let index = 1; index < nodes.length; index += 1) {
+        expect(nodes[index].requires).toBe(nodes[index - 1].id);
+      }
     }
   });
 
@@ -66,8 +68,10 @@ describe('meta tree data', () => {
       const costs = nodesOfBranch(branch).map((node) => node.cost);
 
       expect(costs.every((cost) => Number.isInteger(cost) && cost > 0)).toBe(true);
-      expect(costs[0]).toBeLessThan(costs[1]);
-      expect(costs[1]).toBeLessThan(costs[2]);
+
+      for (let index = 1; index < costs.length; index += 1) {
+        expect(costs[index]).toBeGreaterThan(costs[index - 1]);
+      }
     }
   });
 
@@ -96,6 +100,9 @@ describe('meta tree data', () => {
         } else if (effect.kind === 'echoPower') {
           expect(effect.amount).toBeGreaterThan(0);
           expect(effect.amount).toBeLessThanOrEqual(0.5);
+        } else if (effect.kind === 'revive' || effect.kind === 'extraChoice') {
+          expect(Number.isInteger(effect.count)).toBe(true);
+          expect(effect.count).toBeGreaterThan(0);
         } else {
           expect(effect.percent).toBeGreaterThan(0);
           expect(effect.percent).toBeLessThan(1);
@@ -132,9 +139,9 @@ describe('meta tree layout', () => {
     expect(layout.columnsLeft + rowWidth).toBeLessThanOrEqual(gameConfig.width);
   });
 
-  it('stacks three node cards above the hints', () => {
+  it('stacks five node cards above the hints', () => {
     const layout = metaTreeUi.layout;
-    const nodesBottom = layout.nodeTop + layout.nodeHeight * 3 + layout.nodeGap * 2;
+    const nodesBottom = layout.nodeTop + layout.nodeHeight * 5 + layout.nodeGap * 4;
 
     expect(nodesBottom).toBeLessThan(layout.hintY);
     expect(layout.hintY).toBeLessThan(layout.messageY);

@@ -35,10 +35,10 @@ function toColor(css: string): number {
 /**
  * Meta-tree screen (task 3.7).
  *
- * docs/02 section 8: four branches of five nodes; the prototype ships three per
- * branch (twelve of the twenty planned) because task 4.5 fills the rest. The
- * screen is read-and-buy only: all rules live in `meta/tree.ts`, and every
- * purchase is written to the save immediately, which is the task's DoD.
+ * docs/02 section 8: four branches of five nodes. Task 4.5 fills tiers four and
+ * five, so the screen shows all twenty. It is read-and-buy only: all rules live
+ * in `meta/tree.ts`, and every purchase is written to the save immediately,
+ * which is the task's DoD.
  */
 export class MetaScene extends Phaser.Scene {
   private storage!: SaveStorage;

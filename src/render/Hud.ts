@@ -48,6 +48,7 @@ export class Hud {
   private readonly timerText: Phaser.GameObjects.Text;
   private readonly resonanceText: Phaser.GameObjects.Text;
   private readonly abilityText: Phaser.GameObjects.Text;
+  private readonly reviveText: Phaser.GameObjects.Text;
   private readonly hpBarFill: Phaser.GameObjects.Rectangle;
 
   private lastHpText = '';
@@ -55,6 +56,7 @@ export class Hud {
   private lastTimerText = '';
   private lastResonanceText = '';
   private lastAbilityText = '';
+  private lastReviveText = '';
   private lastBarRatio = -1;
 
   constructor(scene: Phaser.Scene) {
@@ -62,6 +64,7 @@ export class Hud {
     const barY = hud.margin + hud.barOffsetY;
     const resonanceY = barY + hud.barHeight + hud.resonanceOffsetY;
     const abilityY = resonanceY + hud.abilityOffsetY;
+    const reviveY = abilityY + hud.reviveOffsetY;
 
     this.hpText = scene.add
       .text(hud.margin, hud.margin, '', HP_STYLE)
@@ -110,6 +113,16 @@ export class Hud {
       })
       .setScrollFactor(0)
       .setDepth(HUD_DEPTH);
+
+    this.reviveText = scene.add
+      .text(hud.margin, reviveY, '', {
+        fontFamily: uiFont.stack,
+        fontSize: `${uiFont.sizes.hud}px`,
+        color: palette.heal,
+      })
+      .setScrollFactor(0)
+      .setDepth(HUD_DEPTH)
+      .setVisible(false);
   }
 
   update(world: World): void {
@@ -151,6 +164,13 @@ export class Hud {
         this.abilityText
           .setText(abilityText)
           .setColor(cooling ? palette.muted : palette[ability.color]);
+      }
+
+      const reviveText = player.revives > 0 ? `${hud.reviveLabel} ${player.revives}` : '';
+
+      if (reviveText !== this.lastReviveText) {
+        this.lastReviveText = reviveText;
+        this.reviveText.setText(reviveText).setVisible(reviveText !== '');
       }
     }
 

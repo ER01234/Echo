@@ -43,6 +43,24 @@ export const playerConfig = {
 
 export type PlayerConfig = typeof playerConfig;
 
+/**
+ * Second Wind tuning (task 4.5).
+ *
+ * docs/02 section 8 only promises "one revive per run"; the HP share and grace
+ * window are the prototype proposal and will be tuned with the balance pass.
+ */
+export const reviveConfig = {
+  /** HP restored as a fraction of the maximum when a revive triggers. */
+  hpFraction: 0.5,
+  /** Invulnerability granted by the revive, seconds. */
+  invulnerability: 2,
+  /** Visual ring spawned at the player when the revive triggers. */
+  effectRadius: 90,
+  effectDuration: 0.8,
+} as const;
+
+export type ReviveConfig = typeof reviveConfig;
+
 /** Build limits from docs/02-game-design.md, section 7. */
 export const playerLimits = {
   /** Maximum equipped weapons; passives have their own limit later. */

@@ -162,6 +162,10 @@ export interface MetaRunBonuses {
   readonly startingWeapons: readonly WeaponId[];
   /** Additive bonus to the Echo power from the snapshot depth. */
   readonly echoPower: number;
+  /** Extra lives per run; each one revives the player instead of dying. */
+  readonly revives: number;
+  /** Extra cards in the normal post-room offer above the base three. */
+  readonly extraChoices: number;
   /** Multiplier for the run payout; 1 without a shard node. */
   readonly shardMultiplier: number;
 }
@@ -188,6 +192,8 @@ export function metaRunBonuses(nodes: readonly string[]): MetaRunBonuses {
   const echoModifiers: StatModifier[] = [];
   const startingWeapons: WeaponId[] = [];
   let echoPower = 0;
+  let revives = 0;
+  let extraChoices = 0;
   let shardPercent = 0;
 
   for (const node of metaNodes) {
@@ -216,6 +222,16 @@ export function metaRunBonuses(nodes: readonly string[]): MetaRunBonuses {
             echoPower += effect.amount;
           }
           break;
+        case 'revive':
+          if (Number.isFinite(effect.count)) {
+            revives += Math.max(0, Math.floor(effect.count));
+          }
+          break;
+        case 'extraChoice':
+          if (Number.isFinite(effect.count)) {
+            extraChoices += Math.max(0, Math.floor(effect.count));
+          }
+          break;
         case 'shardGain':
           if (Number.isFinite(effect.percent)) {
             shardPercent += effect.percent;
@@ -230,6 +246,8 @@ export function metaRunBonuses(nodes: readonly string[]): MetaRunBonuses {
     echoModifiers,
     startingWeapons,
     echoPower: Math.max(0, echoPower),
+    revives: Math.max(0, revives),
+    extraChoices: Math.max(0, extraChoices),
     shardMultiplier: Math.max(1, 1 + shardPercent),
   };
 }

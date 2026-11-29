@@ -65,6 +65,8 @@ export interface StagingSceneData {
   readonly metaNodes?: readonly string[];
   /** Character carried through the run; the next room keeps the same body. */
   readonly characterId?: CharacterId;
+  /** Second Wind charges left when the player leaves this stop. */
+  readonly revivesLeft?: number;
   /** First-kill Memory paid by the boss that opened this stop. */
   readonly memoryGained?: number;
   /** Characters unlocked by that boss kill. */
@@ -85,6 +87,7 @@ interface CarriedBuild {
   readonly echo?: EchoSnapshot | null;
   readonly metaNodes?: readonly string[];
   readonly characterId?: CharacterId;
+  readonly revivesLeft: number;
   readonly memoryGained: number;
   readonly unlockedCharacters: readonly CharacterId[];
   readonly bossesDefeated: number;
@@ -103,6 +106,7 @@ export class StagingScene extends Phaser.Scene {
   private weaponIds: readonly WeaponId[] = [];
   private build: CarriedBuild = {
     upgradeIds: [],
+    revivesLeft: 0,
     memoryGained: 0,
     unlockedCharacters: [],
     bossesDefeated: 0,
@@ -136,6 +140,7 @@ export class StagingScene extends Phaser.Scene {
       echo: data.echo,
       metaNodes: data.metaNodes,
       characterId: data.characterId,
+      revivesLeft: data.revivesLeft ?? 0,
       memoryGained: data.memoryGained ?? 0,
       unlockedCharacters: data.unlockedCharacters ?? [],
       bossesDefeated: data.bossesDefeated ?? 0,
@@ -418,6 +423,7 @@ export class StagingScene extends Phaser.Scene {
       echo: this.build.echo,
       metaNodes: this.build.metaNodes,
       characterId: this.build.characterId,
+      revivesLeft: this.build.revivesLeft,
     });
   }
 

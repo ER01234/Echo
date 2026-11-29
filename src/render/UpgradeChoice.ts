@@ -16,6 +16,8 @@ const SELECT_KEYS: Readonly<Record<string, number>> = {
   Numpad2: 1,
   Digit3: 2,
   Numpad3: 2,
+  Digit4: 3,
+  Numpad4: 3,
 };
 
 function toColor(css: string): number {
@@ -59,11 +61,17 @@ export class UpgradeChoice {
     options: UpgradeChoiceOptions = {},
   ) {
     const title = options.title ?? upgradeUi.title;
-    const hint = options.hint ?? upgradeUi.hint;
+    const hint = options.hint ?? (cards.length > 3 ? upgradeUi.hintFour : upgradeUi.hint);
     const { width, height } = scene.scale;
     const card = upgradeUi.card;
-    const totalWidth = cards.length * card.width + Math.max(0, cards.length - 1) * card.gap;
-    const startX = width / 2 - totalWidth / 2 + card.width / 2;
+    // Four cards must fit the same 1280 px row; three keep the authored width.
+    const availableWidth = width - 80;
+    const cardWidth = Math.min(
+      card.width,
+      Math.floor((availableWidth - card.gap * Math.max(0, cards.length - 1)) / cards.length),
+    );
+    const totalWidth = cards.length * cardWidth + Math.max(0, cards.length - 1) * card.gap;
+    const startX = width / 2 - totalWidth / 2 + cardWidth / 2;
     const centerY = height / 2 + 30;
 
     this.keyboard = scene.input.keyboard;
@@ -86,7 +94,7 @@ export class UpgradeChoice {
     ).setOrigin(0.5, 0.5);
 
     cards.forEach((choice, index) => {
-      this.createCard(choice, index, startX + index * (card.width + card.gap), centerY);
+      this.createCard(choice, index, startX + index * (cardWidth + card.gap), centerY, cardWidth);
     });
 
     this.createText(
@@ -147,7 +155,7 @@ export class UpgradeChoice {
     return object;
   }
 
-  private createCard(card: ChoiceCard, index: number, x: number, y: number): void {
+  private createCard(card: ChoiceCard, index: number, x: number, y: number, width: number): void {
     const layout = upgradeUi.card;
     const rarityColor =
       card.kind === 'weapon' ? palette.echo : palette[rarityPaletteKeys[card.rarity]];
@@ -157,10 +165,10 @@ export class UpgradeChoice {
         : card.upgrade.kind === 'mutation'
           ? upgradeUi.mutationLabel
           : upgradeUi.rarityLabels[card.rarity];
-    const wrapWidth = layout.width - layout.padding * 2;
+    const wrapWidth = width - layout.padding * 2;
     const top = y - layout.height / 2;
     const background = this.scene.add
-      .rectangle(x, y, layout.width, layout.height, toColor(palette.panel), 0.98)
+      .rectangle(x, y, width, layout.height, toColor(palette.panel), 0.98)
       .setStrokeStyle(2, toColor(rarityColor))
       .setScrollFactor(0)
       .setDepth(CARD_DEPTH)
