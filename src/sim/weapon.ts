@@ -224,6 +224,12 @@ function updateProjectileWeapon(world: World, player: PlayerState, weapon: Equip
   }
 
   if (spawned > 0) {
+    world.recordEvent({
+      type: 'shot',
+      weapon: weapon.id,
+      x: player.entity.x,
+      y: player.entity.y,
+    });
     weapon.cooldown =
       definition.cooldownMultiplier / Math.max(0.01, player.stats.get('attackSpeed'));
   }
@@ -288,6 +294,12 @@ function updateChainWeapon(world: World, player: PlayerState, weapon: EquippedWe
   }
 
   if (hits > 0) {
+    world.recordEvent({
+      type: 'shot',
+      weapon: weapon.id,
+      x: player.entity.x,
+      y: player.entity.y,
+    });
     weapon.cooldown =
       definition.cooldownMultiplier / Math.max(0.01, player.stats.get('attackSpeed'));
   }

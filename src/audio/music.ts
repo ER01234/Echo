@@ -13,9 +13,11 @@ import { arpeggioFrequency, chordVoicing } from './music-pattern';
  * returns null and the game simply stays silent instead of throwing.
  */
 
-/** Handle with the only operation a scene needs: stop the loop and fade out. */
+/** Handle with the operations a scene needs: change volume, stop and fade out. */
 export interface MusicHandle {
   stop(): void;
+  /** Apply the music volume (0..1) immediately, with a short ramp. */
+  setVolume(volume: number): void;
 }
 
 const SCHEDULER_INTERVAL_MS = 200;
@@ -26,6 +28,20 @@ const FADE_OUT_SECONDS = 0.35;
 const SILENT_GAIN = 0.0001;
 const PAD_GLIDE_SECONDS = 0.45;
 const ARP_ATTACK_SECONDS = 0.02;
+/** Volume changes from the settings screen ramp over this, seconds. */
+const VOLUME_RAMP_SECONDS = 0.05;
+
+function clampVolume(volume: number): number {
+  if (!Number.isFinite(volume)) {
+    return 0;
+  }
+
+  return Math.min(1, Math.max(0, volume));
+}
+
+function trackLevel(track: MusicTrackDefinition, volume: number): number {
+  return Math.max(SILENT_GAIN, track.masterGain * clampVolume(volume));
+}
 
 function safeDisconnect(node: AudioNode): void {
   try {
@@ -45,6 +61,7 @@ function safeDisconnect(node: AudioNode): void {
 export function startMusic(
   context: AudioContext | null,
   track: MusicTrackDefinition,
+  volume = 1,
 ): MusicHandle | null {
   if (context === null || context.state !== 'running') {
     return null;
@@ -52,10 +69,11 @@ export function startMusic(
 
   const start = context.currentTime;
   const master = context.createGain();
+  let currentVolume = clampVolume(volume);
 
   master.gain.setValueAtTime(SILENT_GAIN, start);
   master.gain.exponentialRampToValueAtTime(
-    Math.max(SILENT_GAIN, track.masterGain),
+    trackLevel(track, currentVolume),
     start + FADE_IN_SECONDS,
   );
   master.connect(context.destination);
@@ -151,6 +169,19 @@ export function startMusic(
     }
   }, SCHEDULER_INTERVAL_MS);
 
+  const setVolume = (volume: number): void => {
+    if (stopped) {
+      return;
+    }
+
+    currentVolume = clampVolume(volume);
+
+    const time = context.currentTime;
+
+    master.gain.cancelScheduledValues(time);
+    master.gain.setTargetAtTime(trackLevel(track, currentVolume), time, VOLUME_RAMP_SECONDS);
+  };
+
   const stop = (): void => {
     if (stopped) {
       return;
@@ -184,5 +215,5 @@ export function startMusic(
     );
   };
 
-  return { stop };
+  return { stop, setVolume };
 }

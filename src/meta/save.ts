@@ -3,6 +3,7 @@ import { characterRoster, defaultCharacterId, isCharacterId } from '../data/char
 import type { CharacterId } from '../data/characters';
 import { isBossId } from '../data/enemies';
 import { isSeedMode } from '../data/seed';
+import { createDefaultAudioSettings, sanitizeAudioSettings } from '../data/settings';
 import {
   createDefaultHubState,
   createDefaultProgress,
@@ -56,8 +57,9 @@ export interface SaveMigration {
  * Shipped schema upgrades. Version 1 stored currencies and meta nodes; version
  * 2 adds the Echo slots; version 3 adds the hub selection; version 4 adds the
  * unlock progress; version 5 adds achievements and the repeatable Memory rank;
- * version 6 adds the seed mode. Each step only has to create its new fields, so
- * saves from any earlier build keep working.
+ * version 6 adds the seed mode; version 7 adds the audio settings. Each step
+ * only has to create its new fields, so saves from any earlier build keep
+ * working.
  */
 export const saveMigrations: readonly SaveMigration[] = [
   {
@@ -96,6 +98,11 @@ export const saveMigrations: readonly SaveMigration[] = [
       return { ...save, hub: { ...hub, seedMode: 'default' } };
     },
   },
+  {
+    from: 6,
+    to: 7,
+    migrate: (save) => ({ ...save, settings: createDefaultAudioSettings() }),
+  },
 ];
 
 /** A new account: current version, zero currencies, empty tree and Echoes. */
@@ -110,6 +117,7 @@ export function createDefaultSave(): SaveData {
     echoes: [],
     hub: createDefaultHubState(),
     progress: createDefaultProgress(),
+    settings: createDefaultAudioSettings(),
   };
 }
 
@@ -349,6 +357,7 @@ export function sanitizeSave(raw: unknown): SaveData {
     echoes: sanitizeEchoes(ownValue(source, 'echoes')),
     hub: sanitizeHubState(ownValue(source, 'hub'), progress.characters),
     progress,
+    settings: sanitizeAudioSettings(ownValue(source, 'settings')),
   };
 }
 

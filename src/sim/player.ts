@@ -304,12 +304,33 @@ export function damagePlayer(player: PlayerState, amount: number): number {
 
   if (after === 0) {
     if (before > 0 && player.revives > 0) {
+      player.world.recordEvent({
+        type: 'revive',
+        x: player.entity.x,
+        y: player.entity.y,
+      });
       revivePlayer(player);
 
       return before;
     }
 
+    player.world.recordEvent({
+      type: 'playerDeath',
+      x: player.entity.x,
+      y: player.entity.y,
+    });
     killPlayer(player);
+
+    return before - after;
+  }
+
+  if (before > after) {
+    player.world.recordEvent({
+      type: 'playerHurt',
+      x: player.entity.x,
+      y: player.entity.y,
+      amount: before - after,
+    });
   }
 
   return before - after;

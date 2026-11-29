@@ -119,6 +119,8 @@ describe('hub layout', () => {
       hubConfig.archiveKey,
       hubConfig.altarLabel,
       hubConfig.altarKey,
+      hubConfig.settingsLabel,
+      hubConfig.settingsKey,
       hubConfig.seedKey,
       hubConfig.seedDailyTemplate,
       hubConfig.seedStandardTemplate,
@@ -177,9 +179,14 @@ describe('hub layout', () => {
     expect(hubConfig.layout.cardBodyOffset).toBeLessThan(hubConfig.layout.echoHeight);
   });
 
-  it('places the tree, archive and altar buttons in one clear row', () => {
+  it('places the tree, archive, altar and sound buttons in one clear row', () => {
     const layout = hubConfig.layout;
-    const centers = [layout.treeButtonX, layout.archiveButtonX, layout.altarButtonX];
+    const centers = [
+      layout.treeButtonX,
+      layout.archiveButtonX,
+      layout.altarButtonX,
+      layout.settingsButtonX,
+    ];
     const left = (center: number): number => center - layout.secondaryWidth / 2;
     const right = (center: number): number => center + layout.secondaryWidth / 2;
 

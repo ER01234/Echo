@@ -147,6 +147,13 @@ export function activateAbility(world: World, player: PlayerState): boolean {
 
   player.abilityCooldownFor = definition.cooldown;
 
+  world.recordEvent({
+    type: 'ability',
+    ability: player.abilityId,
+    x: player.entity.x,
+    y: player.entity.y,
+  });
+
   return true;
 }
 

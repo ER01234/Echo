@@ -10,6 +10,7 @@ import {
   saveSchemaVersion,
 } from '../../src/data/save';
 import type { SaveData } from '../../src/data/save';
+import { createDefaultAudioSettings } from '../../src/data/settings';
 import {
   createDefaultSave,
   loadSave,
@@ -62,7 +63,7 @@ const migrationChainToThree: SaveMigration[] = [
 
 describe('save schema data', () => {
   it('pins the current schema version and two distinct slots', () => {
-    expect(saveSchemaVersion).toBe(6);
+    expect(saveSchemaVersion).toBe(7);
     expect(saveKeys.primary).not.toBe(saveKeys.backup);
     expect(saveSources).toEqual(['primary', 'backup', 'default']);
     expect(saveDefaults).toEqual({ shards: 0, memory: 0 });
@@ -87,6 +88,7 @@ describe('save schema data', () => {
       echoes: [],
       hub: createDefaultHubState(),
       progress: createDefaultProgress(),
+      settings: createDefaultAudioSettings(),
     });
 
     first.meta.shards = 5;
@@ -112,6 +114,7 @@ describe('sanitizeSave', () => {
       echoes: [],
       hub: createDefaultHubState(),
       progress: createDefaultProgress(),
+      settings: createDefaultAudioSettings(),
     });
   });
 
@@ -207,6 +210,7 @@ describe('sanitizeSave', () => {
       'meta',
       'progress',
       'schemaVersion',
+      'settings',
     ]);
     expect(Object.keys(save.meta).sort()).toEqual(['memory', 'purchasedNodes', 'shards']);
     expect(Object.keys(save.hub).sort()).toEqual([
@@ -424,6 +428,7 @@ describe('loadSave', () => {
       echoes: [],
       hub: createDefaultHubState(),
       progress: createDefaultProgress(),
+      settings: createDefaultAudioSettings(),
     });
   });
 
@@ -498,6 +503,7 @@ describe('writeSave', () => {
       echoes: [],
       hub: createDefaultHubState(),
       progress: createDefaultProgress(),
+      settings: createDefaultAudioSettings(),
     });
   });
 
@@ -534,7 +540,7 @@ describe('writeSave', () => {
 
 describe('migrations', () => {
   it('ships every migration step up to the current schema', () => {
-    expect(saveMigrations).toHaveLength(5);
+    expect(saveMigrations).toHaveLength(6);
     expect(saveMigrations[0].from).toBe(1);
     expect(saveMigrations[0].to).toBe(2);
     expect(saveMigrations[1].from).toBe(2);
@@ -545,7 +551,9 @@ describe('migrations', () => {
     expect(saveMigrations[3].to).toBe(5);
     expect(saveMigrations[4].from).toBe(5);
     expect(saveMigrations[4].to).toBe(6);
-    expect(saveMigrations[4].to).toBe(saveSchemaVersion);
+    expect(saveMigrations[5].from).toBe(6);
+    expect(saveMigrations[5].to).toBe(7);
+    expect(saveMigrations[5].to).toBe(saveSchemaVersion);
   });
 
   it('migrates a v1 save by adding Echo slots, a default hub and unlock progress', () => {
@@ -565,6 +573,7 @@ describe('migrations', () => {
       echoes: [],
       hub: createDefaultHubState(),
       progress: createDefaultProgress(),
+      settings: createDefaultAudioSettings(),
     });
   });
 
@@ -579,6 +588,29 @@ describe('migrations', () => {
     expect(result?.meta.shards).toBe(7);
     expect(result?.hub).toEqual(createDefaultHubState());
     expect(result?.progress).toEqual(createDefaultProgress());
+  });
+
+  it('adds default audio settings when migrating a v6 save', () => {
+    const result = migrateSave({
+      schemaVersion: 6,
+      meta: { shards: 4, memory: 0, purchasedNodes: [] },
+      echoes: [],
+      hub: createDefaultHubState(),
+      progress: createDefaultProgress(),
+    });
+
+    expect(result?.schemaVersion).toBe(saveSchemaVersion);
+    expect(result?.meta.shards).toBe(4);
+    expect(result?.settings).toEqual(createDefaultAudioSettings());
+  });
+
+  it('keeps stored audio settings through a load', () => {
+    const result = sanitizeSave({
+      schemaVersion: saveSchemaVersion,
+      settings: { musicVolume: 0.2, sfxVolume: 0.9, muted: true },
+    });
+
+    expect(result.settings).toEqual({ musicVolume: 0.2, sfxVolume: 0.9, muted: true });
   });
 
   it('leaves a current-version document untouched', () => {
@@ -682,6 +714,7 @@ describe('migrations', () => {
       echoes: [],
       hub: createDefaultHubState(),
       progress: createDefaultProgress(),
+      settings: createDefaultAudioSettings(),
     });
   });
 
@@ -769,6 +802,7 @@ describe('meta layer boundaries', () => {
       'reward.ts',
       'save.ts',
       'seed.ts',
+      'settings.ts',
       'storage.ts',
       'tree.ts',
     ]);

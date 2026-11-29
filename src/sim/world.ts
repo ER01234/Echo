@@ -5,6 +5,8 @@ import type { BossState } from './boss';
 import { updateBoss } from './boss';
 import type { EffectState } from './effects';
 import { updateEffects } from './effects';
+import type { WorldEvent } from './events';
+import { pushWorldEvent, takeWorldEvents } from './events';
 import type { EchoState } from './echo';
 import { updateEcho } from './echo';
 import type { EnemyState } from './enemy';
@@ -160,6 +162,16 @@ export class World {
   /** Short-lived visual effects recorded by the simulation. */
   readonly effects: EffectState[] = [];
 
+  /**
+   * Gameplay events for the presentation layer (shots, hits, pickups, deaths).
+   *
+   * The simulation records primitive data only; `GameScene` drains the queue
+   * once per frame and turns it into sounds and effects. Bounded by
+   * `maxWorldEvents`, so a crowded tick drops the oldest event instead of
+   * growing forever.
+   */
+  readonly events: WorldEvent[] = [];
+
   /** Shards collected during this run. */
   shardsCollected = 0;
 
@@ -307,6 +319,16 @@ export class World {
   /** Dispatch a trigger event to every matching subscription. */
   emit(event: TriggerEvent): void {
     this.triggers.emit(this, event);
+  }
+
+  /** Queue one presentation event, keeping the queue bounded. */
+  recordEvent(event: WorldEvent): void {
+    pushWorldEvent(this.events, event);
+  }
+
+  /** Take every queued presentation event and clear the queue. */
+  takeEvents(): WorldEvent[] {
+    return takeWorldEvents(this.events);
   }
 
   /** Return a body to the pool. Returns false when it was already inactive. */

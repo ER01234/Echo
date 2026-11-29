@@ -347,6 +347,13 @@ export function updateBoss(world: World): void {
       color: 'resonance',
       duration: 0.6,
     });
+
+    world.recordEvent({
+      type: 'bossPhase',
+      x: entity.x,
+      y: entity.y,
+      phase: boss.phase,
+    });
   }
 
   const dx = player.entity.x - entity.x;

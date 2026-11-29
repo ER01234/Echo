@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import { startMusic } from '../audio/music';
 import type { MusicHandle } from '../audio/music';
+import { createSfx } from '../audio/sfx';
+import type { SfxHandle } from '../audio/sfx';
+import { soundForWorldEvent } from '../audio/sfx-events';
 import { abilityDefinitions } from '../data/abilities';
 import { biomeDefinitions } from '../data/biomes';
 import type { BiomeId } from '../data/biomes';
@@ -26,6 +29,8 @@ import { playerConfig, playerLimits } from '../data/player';
 import { SceneKey } from '../data/scenes';
 import type { RunOutcome } from '../data/run-end';
 import { normalizeSeed, seedConfig } from '../data/seed';
+import { effectiveVolume } from '../data/settings';
+import type { AudioSettings } from '../data/settings';
 import { statusDefinitions } from '../data/statuses';
 import { uiFont } from '../data/typography';
 import { weaponDefinitions } from '../data/weapons';
@@ -192,6 +197,8 @@ export class GameScene extends Phaser.Scene {
     unlocked: [],
   };
   private music: MusicHandle | null = null;
+  private sfx: SfxHandle | null = null;
+  private audioSettings!: AudioSettings;
   private runEcho: EchoSnapshot | null = null;
   private metaNodes: readonly string[] = [];
   private memoryRanks = 0;
@@ -259,6 +266,7 @@ export class GameScene extends Phaser.Scene {
     this.metaNodes = data.metaNodes ?? this.savedMetaNodes();
     this.memoryRanks = data.memoryRanks ?? this.savedMemoryRanks();
     this.runBonuses = metaRunBonuses(this.metaNodes);
+    this.audioSettings = this.savedAudioSettings();
 
     const stats = data.stats ?? this.startingStats();
     const weapons = data.weaponIds ?? this.startingWeapons();
@@ -320,6 +328,8 @@ export class GameScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.music?.stop();
       this.music = null;
+      this.sfx?.stop();
+      this.sfx = null;
       this.choice?.destroy();
       this.choice = null;
       this.portalChoice?.destroy();
@@ -374,6 +384,7 @@ export class GameScene extends Phaser.Scene {
     this.hud = new Hud(this);
     this.bossHud = new BossHud(this);
     this.startMusic();
+    this.startSfx();
     this.debugOverlay = isDebugEnabled(window.location.search) ? new DebugOverlay(this) : null;
   }
 
@@ -391,10 +402,41 @@ export class GameScene extends Phaser.Scene {
     const trackId = this.world.room?.kind === 'boss' ? 'boss' : biomeMusicTrack(this.biomeId);
 
     this.music?.stop();
-    this.music = startMusic(context, musicTracks[trackId]);
+    this.music = startMusic(
+      context,
+      musicTracks[trackId],
+      effectiveVolume(this.audioSettings, 'music'),
+    );
+  }
+
+  /**
+   * Create the effect mixer for this room.
+   *
+   * The recipes are generated lazily on the first play, so entering a room does
+   * not synthesise every sound. A missing AudioContext leaves the game silent.
+   */
+  private startSfx(): void {
+    const sound = this.sound as Phaser.Sound.WebAudioSoundManager;
+
+    this.sfx?.stop();
+    this.sfx = createSfx(sound.context ?? null, this.audioSettings);
+  }
+
+  /**
+   * Turn simulation events into sounds.
+   *
+   * `World.events` is drained every frame, including the frames where the room
+   * is already won or lost, so a death rattle cannot get stuck in the queue.
+   */
+  private playSoundEvents(): void {
+    for (const event of this.world.takeEvents()) {
+      this.sfx?.play(soundForWorldEvent(event));
+    }
   }
 
   override update(time: number, delta: number): void {
+    this.playSoundEvents();
+
     if (this.phase !== 'combat') {
       if (this.phase === 'over' && Phaser.Input.Keyboard.JustDown(this.restartKey)) {
         this.scene.restart({});
@@ -1087,6 +1129,14 @@ export class GameScene extends Phaser.Scene {
     const { save } = loadSave(storage);
 
     return resolveRunSeed(save.hub, new Date()).seed;
+  }
+
+  /** Volume and mute chosen on the settings screen; defaults when unavailable. */
+  private savedAudioSettings(): AudioSettings {
+    const storage = createLocalStorageSaveStorage();
+    const { save } = loadSave(storage);
+
+    return save.settings;
   }
 
   /** Starting stats of the chosen character with the bought meta nodes applied. */

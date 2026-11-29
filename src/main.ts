@@ -8,6 +8,7 @@ import { GameScene } from './render/GameScene';
 import { HubScene } from './render/HubScene';
 import { MetaScene } from './render/MetaScene';
 import { RunEndScene } from './render/RunEndScene';
+import { SettingsScene } from './render/SettingsScene';
 import { StagingScene } from './render/StagingScene';
 import { loadUiFont } from './render/load-font';
 
@@ -18,6 +19,7 @@ const sceneClasses = {
   [SceneKey.Meta]: MetaScene,
   [SceneKey.Archive]: ArchiveScene,
   [SceneKey.Altar]: AltarScene,
+  [SceneKey.Settings]: SettingsScene,
   [SceneKey.Game]: GameScene,
   [SceneKey.RunEnd]: RunEndScene,
   [SceneKey.Staging]: StagingScene,

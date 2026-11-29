@@ -3,6 +3,7 @@ import type { CharacterId } from './characters';
 import type { EchoSnapshot } from './echo';
 import { memoryRankConfig } from './memory';
 import type { SeedMode } from './seed';
+import type { AudioSettings } from './settings';
 
 /**
  * Persisted meta-progression save (docs/03-tech-architecture.md, section 3
@@ -13,10 +14,11 @@ import type { SeedMode } from './seed';
  * the Echo picked for the next run), so the hub works after a reload; schema v4
  * adds unlock progress (characters and the bosses whose first kill paid
  * Memory). Schema v5 adds achievements, the finished-run counter and the
- * repeatable Memory rank; schema v6 adds the run-seed mode. Every migration
- * fills the new fields with their defaults.
+ * repeatable Memory rank; schema v6 adds the run-seed mode; schema v7 adds the
+ * audio settings (music and effect volume plus mute). Every migration fills the
+ * new fields with their defaults.
  */
-export const saveSchemaVersion = 6;
+export const saveSchemaVersion = 7;
 
 /**
  * Storage keys. The schema version lives inside the document, not in the key,
@@ -108,6 +110,8 @@ export interface SaveData {
   echoes: EchoSnapshot[];
   hub: SaveHubState;
   progress: SaveProgress;
+  /** Music and effect volume plus mute (task 5.1). */
+  settings: AudioSettings;
 }
 
 /** A fresh unlock state: only the starting character, no credit yet. */

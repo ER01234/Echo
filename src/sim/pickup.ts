@@ -84,6 +84,12 @@ export function updateShards(world: World): void {
 
     if (distance <= player.entity.radius + shard.entity.radius) {
       world.shardsCollected += shard.value;
+      world.recordEvent({
+        type: 'pickup',
+        x: shard.entity.x,
+        y: shard.entity.y,
+        value: shard.value,
+      });
       despawnShard(world, shard);
       continue;
     }

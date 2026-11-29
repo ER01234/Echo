@@ -629,10 +629,15 @@ export function damageEnemy(
 
   entity.hp = after;
 
+  if (after > 0 && before > after) {
+    world.recordEvent({ type: 'hit', x: entity.x, y: entity.y });
+  }
+
   if (after === 0 && before > 0) {
     const { x, y } = entity;
     const enemyId = entity.id;
     const kind = enemy.kind;
+    const role = enemy.definition.role;
     const statuses = enemy.statuses.map((status) => status.id);
     const deathHazard = enemy.definition.deathHazard;
     const deathSpawn = enemy.definition.deathSpawn;
@@ -644,6 +649,8 @@ export function damageEnemy(
     if (world.boss?.enemy === enemy) {
       world.boss = null;
     }
+
+    world.recordEvent({ type: 'kill', role, x, y });
 
     if (deathHazard !== undefined) {
       spawnHazard(world, x, y, deathHazard);
