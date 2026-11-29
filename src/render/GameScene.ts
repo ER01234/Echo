@@ -25,7 +25,7 @@ import { palette } from '../data/palette';
 import { playerConfig, playerLimits } from '../data/player';
 import { SceneKey } from '../data/scenes';
 import type { RunOutcome } from '../data/run-end';
-import { simConfig } from '../data/sim';
+import { normalizeSeed, seedConfig } from '../data/seed';
 import { statusDefinitions } from '../data/statuses';
 import { uiFont } from '../data/typography';
 import { weaponDefinitions } from '../data/weapons';
@@ -36,6 +36,7 @@ import { resolveHubSelection } from '../meta/hub';
 import { memoryEchoPower, memoryRank } from '../meta/memory';
 import { recordBossDefeat } from '../meta/progress';
 import { loadSave, writeSave } from '../meta/save';
+import { resolveRunSeed } from '../meta/seed';
 import { metaRunBonuses } from '../meta/tree';
 import type { MetaRunBonuses } from '../meta/tree';
 import { createLocalStorageSaveStorage } from '../meta/storage';
@@ -165,6 +166,8 @@ interface GameSceneData {
   readonly metaNodes?: readonly string[];
   /** Bought "Deepen Memory" ranks; `undefined` reads the save. */
   readonly memoryRanks?: number;
+  /** Run seed; `undefined` resolves the saved seed mode. */
+  readonly seed?: number;
 }
 
 /**
@@ -192,6 +195,7 @@ export class GameScene extends Phaser.Scene {
   private runEcho: EchoSnapshot | null = null;
   private metaNodes: readonly string[] = [];
   private memoryRanks = 0;
+  private runSeed: number = seedConfig.defaultSeed;
   private runBonuses: MetaRunBonuses = metaRunBonuses([]);
   private playerRing!: Phaser.GameObjects.Arc;
   private playerCore!: Phaser.GameObjects.Arc;
@@ -245,7 +249,8 @@ export class GameScene extends Phaser.Scene {
   create(data: GameSceneData = {}): void {
     const roomIndex = data.roomIndex ?? 0;
 
-    this.world = new World({ seed: simConfig.defaultRunSeed });
+    this.runSeed = normalizeSeed(data.seed ?? this.savedRunSeed());
+    this.world = new World({ seed: this.runSeed });
     this.biomeId = data.biomeId ?? biomeIdForRoom(roomIndex);
     this.characterId = characterOrStarter(data.characterId ?? this.savedCharacterId());
     this.playerAccent = toColor(palette[characterDefinitions[this.characterId].color]);
@@ -1076,6 +1081,14 @@ export class GameScene extends Phaser.Scene {
     return memoryRank(save);
   }
 
+  /** Run seed from the saved mode; used when the scene is started directly. */
+  private savedRunSeed(): number {
+    const storage = createLocalStorageSaveStorage();
+    const { save } = loadSave(storage);
+
+    return resolveRunSeed(save.hub, new Date()).seed;
+  }
+
   /** Starting stats of the chosen character with the bought meta nodes applied. */
   private startingStats(): StatBlock {
     const stats = new StatBlock(characterBaseStats(this.characterId));
@@ -1593,6 +1606,7 @@ export class GameScene extends Phaser.Scene {
       echo: this.runEcho,
       metaNodes: this.metaNodes,
       memoryRanks: this.memoryRanks,
+      seed: this.runSeed,
     });
   }
 
@@ -1674,6 +1688,7 @@ export class GameScene extends Phaser.Scene {
       echo: this.runEcho,
       metaNodes: this.metaNodes,
       memoryRanks: this.memoryRanks,
+      seed: this.runSeed,
       characterId: this.characterId,
       revivesLeft: this.player.revives,
       memoryGained: this.bossReward.memoryGained,

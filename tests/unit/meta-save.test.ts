@@ -62,7 +62,7 @@ const migrationChainToThree: SaveMigration[] = [
 
 describe('save schema data', () => {
   it('pins the current schema version and two distinct slots', () => {
-    expect(saveSchemaVersion).toBe(5);
+    expect(saveSchemaVersion).toBe(6);
     expect(saveKeys.primary).not.toBe(saveKeys.backup);
     expect(saveSources).toEqual(['primary', 'backup', 'default']);
     expect(saveDefaults).toEqual({ shards: 0, memory: 0 });
@@ -209,7 +209,12 @@ describe('sanitizeSave', () => {
       'schemaVersion',
     ]);
     expect(Object.keys(save.meta).sort()).toEqual(['memory', 'purchasedNodes', 'shards']);
-    expect(Object.keys(save.hub).sort()).toEqual(['characterId', 'noEcho', 'selectedEchoAt']);
+    expect(Object.keys(save.hub).sort()).toEqual([
+      'characterId',
+      'noEcho',
+      'seedMode',
+      'selectedEchoAt',
+    ]);
   });
 
   it('never reads inherited fields', () => {
@@ -240,7 +245,12 @@ describe('sanitizeHubState', () => {
   it('keeps a valid selection', () => {
     const hub = sanitizeHubState({ characterId: 'chronicler', selectedEchoAt: 1234 });
 
-    expect(hub).toEqual({ characterId: 'chronicler', selectedEchoAt: 1234, noEcho: false });
+    expect(hub).toEqual({
+      characterId: 'chronicler',
+      selectedEchoAt: 1234,
+      noEcho: false,
+      seedMode: 'default',
+    });
   });
 
   it('falls back to the starting character for unknown or locked ids', () => {
@@ -274,7 +284,12 @@ describe('sanitizeHubState', () => {
     }) as Record<string, unknown>;
     const hub = sanitizeHubState(raw);
 
-    expect(hub).toEqual({ characterId: 'chronicler', selectedEchoAt: 5, noEcho: false });
+    expect(hub).toEqual({
+      characterId: 'chronicler',
+      selectedEchoAt: 5,
+      noEcho: false,
+      seedMode: 'default',
+    });
   });
 
   it('repairs a non-object hub state', () => {
@@ -519,7 +534,7 @@ describe('writeSave', () => {
 
 describe('migrations', () => {
   it('ships every migration step up to the current schema', () => {
-    expect(saveMigrations).toHaveLength(4);
+    expect(saveMigrations).toHaveLength(5);
     expect(saveMigrations[0].from).toBe(1);
     expect(saveMigrations[0].to).toBe(2);
     expect(saveMigrations[1].from).toBe(2);
@@ -528,7 +543,9 @@ describe('migrations', () => {
     expect(saveMigrations[2].to).toBe(4);
     expect(saveMigrations[3].from).toBe(4);
     expect(saveMigrations[3].to).toBe(5);
-    expect(saveMigrations[3].to).toBe(saveSchemaVersion);
+    expect(saveMigrations[4].from).toBe(5);
+    expect(saveMigrations[4].to).toBe(6);
+    expect(saveMigrations[4].to).toBe(saveSchemaVersion);
   });
 
   it('migrates a v1 save by adding Echo slots, a default hub and unlock progress', () => {
@@ -751,6 +768,7 @@ describe('meta layer boundaries', () => {
       'progress.ts',
       'reward.ts',
       'save.ts',
+      'seed.ts',
       'storage.ts',
       'tree.ts',
     ]);

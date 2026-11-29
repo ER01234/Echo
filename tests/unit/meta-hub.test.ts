@@ -115,7 +115,21 @@ describe('rememberHubSelection', () => {
       characterId: defaultCharacterId,
       selectedEchoAt: 4242,
       noEcho: false,
+      seedMode: 'default',
     });
+  });
+
+  it('does not lose the seed mode when a run starts', () => {
+    const save = createDefaultSave();
+
+    save.hub.seedMode = 'daily';
+
+    const next = rememberHubSelection(save, {
+      characterId: defaultCharacterId,
+      echoCreatedAt: null,
+    });
+
+    expect(next.hub.seedMode).toBe('daily');
   });
 
   it('stores "no Echo" as a deliberate choice', () => {

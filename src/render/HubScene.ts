@@ -13,12 +13,14 @@ import { palette } from '../data/palette';
 import { depthNumerals } from '../data/run-end';
 import { SceneKey } from '../data/scenes';
 import type { SaveData } from '../data/save';
+import type { SeedMode } from '../data/seed';
 import { tagLabels, tagPaletteKeys } from '../data/tags';
 import { uiFont } from '../data/typography';
 import { weaponDefinitions } from '../data/weapons';
 import { rememberHubSelection, resolveHubSelection } from '../meta/hub';
 import { characterPrice, isCharacterUnlocked, purchaseCharacter } from '../meta/progress';
 import { loadSave, writeSave } from '../meta/save';
+import { rememberSeedMode, resolveRunSeed } from '../meta/seed';
 import type { SaveStorage } from '../meta/save';
 import { createLocalStorageSaveStorage } from '../meta/storage';
 import { cheapestFirstNodeCost, hasOwnedNode } from '../meta/tree';
@@ -67,11 +69,13 @@ export class HubScene extends Phaser.Scene {
   private characterCells: CharacterCell[] = [];
   private echoCells: EchoCell[] = [];
   private statusText!: Phaser.GameObjects.Text;
+  private seedText!: Phaser.GameObjects.Text;
   private echoKeys: Phaser.Input.Keyboard.Key[] = [];
   private launchKeys: Phaser.Input.Keyboard.Key[] = [];
   private treeKey!: Phaser.Input.Keyboard.Key;
   private archiveKey!: Phaser.Input.Keyboard.Key;
   private altarKey!: Phaser.Input.Keyboard.Key;
+  private seedKey!: Phaser.Input.Keyboard.Key;
   private launching = false;
 
   constructor() {
@@ -132,6 +136,10 @@ export class HubScene extends Phaser.Scene {
 
     if (Phaser.Input.Keyboard.JustDown(this.altarKey)) {
       this.openAltar();
+    }
+
+    if (Phaser.Input.Keyboard.JustDown(this.seedKey)) {
+      this.toggleSeed();
     }
   }
 
@@ -487,9 +495,56 @@ export class HubScene extends Phaser.Scene {
       ).setOrigin(0.5);
     }
 
+    this.seedText = this.text(
+      centerX,
+      layout.seedY,
+      this.seedLine(),
+      sizes.seed,
+      palette.resonance,
+    ).setOrigin(0.5);
+
     this.statusText = this.text(centerX, layout.statusY, '', sizes.status, palette.text).setOrigin(
       0.5,
     );
+  }
+
+  /** "СИД ДНЯ 2026-11-29 · 4246269362 · [D] СТАНДАРТ" or the standard line. */
+  private seedLine(): string {
+    const resolved = resolveRunSeed(this.save.hub, new Date());
+
+    if (resolved.mode === 'daily') {
+      return replaceTokens(hubConfig.seedDailyTemplate, {
+        date: resolved.dateKey ?? '',
+        seed: String(resolved.seed),
+      });
+    }
+
+    return replaceTokens(hubConfig.seedStandardTemplate, { seed: String(resolved.seed) });
+  }
+
+  /**
+   * Switch between the standard seed and the UTC seed of the day.
+   *
+   * Only the mode is written: the number is derived again from the date on the
+   * next hub visit, so a saved "daily" follows midnight instead of freezing on
+   * the day it was enabled.
+   */
+  private toggleSeed(): void {
+    if (this.launching) {
+      return;
+    }
+
+    const next: SeedMode = this.save.hub.seedMode === 'daily' ? 'default' : 'daily';
+    const updated = rememberSeedMode(this.save, next);
+
+    if (!writeSave(this.storage, updated)) {
+      this.statusText.setText(hubConfig.seedSaveFailed);
+      return;
+    }
+
+    this.save = updated;
+    this.seedText.setText(this.seedLine());
+    this.statusText.setText(next === 'daily' ? hubConfig.seedDailyOn : hubConfig.seedStandardOn);
   }
 
   /** One button of the secondary row under the primary start button. */
@@ -530,6 +585,7 @@ export class HubScene extends Phaser.Scene {
     this.treeKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.T);
     this.archiveKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C);
     this.altarKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A);
+    this.seedKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D);
   }
 
   /** Open the permanent upgrade tree; it reads and writes the same save. */
@@ -695,6 +751,7 @@ export class HubScene extends Phaser.Scene {
       echo,
       characterId: this.characterId,
       memoryRanks: this.save.progress.memoryRanks,
+      seed: resolveRunSeed(this.save.hub, new Date()).seed,
     });
   }
 }

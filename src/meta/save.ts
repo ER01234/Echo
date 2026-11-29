@@ -2,6 +2,7 @@ import { isAchievementId } from '../data/achievements';
 import { characterRoster, defaultCharacterId, isCharacterId } from '../data/characters';
 import type { CharacterId } from '../data/characters';
 import { isBossId } from '../data/enemies';
+import { isSeedMode } from '../data/seed';
 import {
   createDefaultHubState,
   createDefaultProgress,
@@ -54,9 +55,9 @@ export interface SaveMigration {
 /**
  * Shipped schema upgrades. Version 1 stored currencies and meta nodes; version
  * 2 adds the Echo slots; version 3 adds the hub selection; version 4 adds the
- * unlock progress; version 5 adds achievements and the repeatable Memory rank.
- * Each step only has to create its new fields, so saves from any earlier build
- * keep working.
+ * unlock progress; version 5 adds achievements and the repeatable Memory rank;
+ * version 6 adds the seed mode. Each step only has to create its new fields, so
+ * saves from any earlier build keep working.
  */
 export const saveMigrations: readonly SaveMigration[] = [
   {
@@ -84,6 +85,15 @@ export const saveMigrations: readonly SaveMigration[] = [
         ...save,
         progress: { ...progress, achievements: [], runs: 0, memoryRanks: 0 },
       };
+    },
+  },
+  {
+    from: 5,
+    to: 6,
+    migrate: (save) => {
+      const hub = isPlainObject(save.hub) ? save.hub : createDefaultHubState();
+
+      return { ...save, hub: { ...hub, seedMode: 'default' } };
     },
   },
 ];
@@ -294,7 +304,8 @@ export function sanitizeProgress(raw: unknown): SaveProgress {
  * Unknown or still-locked characters fall back to the starting character, so a
  * save edited by hand cannot put an unfinished character into a run. The Echo
  * timestamp is only an identifier: whether it still points at a stored Echo is
- * decided by `meta/hub.ts` when the run starts.
+ * decided by `meta/hub.ts` when the run starts. An unknown seed mode falls back
+ * to the standard seed.
  */
 export function sanitizeHubState(
   raw: unknown,
@@ -303,6 +314,7 @@ export function sanitizeHubState(
   const source = isPlainObject(raw) ? raw : {};
   const noEcho = ownValue(source, 'noEcho') === true;
   const requested = ownValue(source, 'characterId');
+  const requestedSeedMode = ownValue(source, 'seedMode');
   const characterId =
     isCharacterId(requested) && unlocked.includes(requested) ? requested : defaultCharacterId;
 
@@ -310,6 +322,7 @@ export function sanitizeHubState(
     characterId,
     selectedEchoAt: noEcho ? null : readTimestamp(ownValue(source, 'selectedEchoAt')),
     noEcho,
+    seedMode: isSeedMode(requestedSeedMode) ? requestedSeedMode : 'default',
   };
 }
 

@@ -8,6 +8,7 @@ import { enemyDefinitions } from '../data/enemies';
 import type { EchoSnapshot } from '../data/echo';
 import { palette } from '../data/palette';
 import { SceneKey } from '../data/scenes';
+import { normalizeSeed, seedConfig } from '../data/seed';
 import { stagingConfig } from '../data/staging';
 import { uiFont } from '../data/typography';
 import { weaponDefinitions } from '../data/weapons';
@@ -70,6 +71,8 @@ export interface StagingSceneData {
   readonly metaNodes?: readonly string[];
   /** Bought "Deepen Memory" ranks, carried into the next biome. */
   readonly memoryRanks?: number;
+  /** Run seed, carried so every biome uses the same generation. */
+  readonly seed?: number;
   /** Character carried through the run; the next room keeps the same body. */
   readonly characterId?: CharacterId;
   /** Second Wind charges left when the player leaves this stop. */
@@ -97,6 +100,7 @@ interface CarriedBuild {
   readonly echo?: EchoSnapshot | null;
   readonly metaNodes?: readonly string[];
   readonly memoryRanks?: number;
+  readonly seed: number;
   readonly characterId?: CharacterId;
   readonly revivesLeft: number;
   readonly memoryGained: number;
@@ -125,6 +129,7 @@ export class StagingScene extends Phaser.Scene {
     bossesDefeated: 0,
     withEcho: false,
     resonance: false,
+    seed: seedConfig.defaultSeed,
   };
   private achievementUnlocked: readonly AchievementDefinition[] = [];
   private achievementMemory = 0;
@@ -157,6 +162,7 @@ export class StagingScene extends Phaser.Scene {
       echo: data.echo,
       metaNodes: data.metaNodes,
       memoryRanks: data.memoryRanks,
+      seed: normalizeSeed(data.seed),
       characterId: data.characterId,
       revivesLeft: data.revivesLeft ?? 0,
       memoryGained: data.memoryGained ?? 0,
@@ -488,6 +494,7 @@ export class StagingScene extends Phaser.Scene {
       echo: this.build.echo,
       metaNodes: this.build.metaNodes,
       memoryRanks: this.build.memoryRanks,
+      seed: this.build.seed,
       characterId: this.build.characterId,
       revivesLeft: this.build.revivesLeft,
     });

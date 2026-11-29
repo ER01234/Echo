@@ -285,7 +285,7 @@ describe('purchases through the save layer', () => {
     const storage = createMemoryStorage();
     const save = saveWith(100);
 
-    save.hub = { characterId: 'chronicler', selectedEchoAt: 4242, noEcho: false };
+    save.hub = { ...save.hub, characterId: 'chronicler', selectedEchoAt: 4242, noEcho: false };
     writeSave(storage, buyNode(save, 'instinct').save);
 
     const loaded = loadSave(storage).save;

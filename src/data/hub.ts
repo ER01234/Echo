@@ -45,6 +45,12 @@ export const hubConfig = {
   archiveKey: 'C',
   altarLabel: 'АЛТАРЬ',
   altarKey: 'A',
+  seedKey: 'D',
+  seedDailyTemplate: 'СИД ДНЯ {date} · {seed} · [D] СТАНДАРТ',
+  seedStandardTemplate: 'СИД {seed} · СТАНДАРТ · [D] СИД ДНЯ',
+  seedDailyOn: 'СИД ДНЯ СОХРАНЁН',
+  seedStandardOn: 'СТАНДАРТНЫЙ СИД СОХРАНЁН',
+  seedSaveFailed: 'ХРАНИЛИЩЕ НЕДОСТУПНО — СИД НЕ СОХРАНЁН',
   hint: 'КЛИК — ПЕРСОНАЖ · 1–4 — ЭХО · T — ДЕРЕВО · C — АРХИВ · A — АЛТАРЬ · ПРОБЕЛ — В ЗАБЕГ',
   separator: ' · ',
   /** Cells after the Echo slots hold the "no Echo" choice. */
@@ -62,6 +68,7 @@ export const hubConfig = {
     button: 16,
     hint: 11,
     status: 11,
+    seed: 11,
   },
   /** Scene layout in game pixels at the 1280x720 design resolution. */
   layout: {
@@ -92,14 +99,16 @@ export const hubConfig = {
     buttonWidth: 420,
     buttonHeight: 52,
     /** Secondary row: tree, archive and altar, below the primary button. */
-    secondaryY: 630,
+    secondaryY: 622,
     secondaryWidth: 240,
-    secondaryHeight: 38,
+    secondaryHeight: 34,
     treeButtonX: 380,
     archiveButtonX: 640,
     altarButtonX: 900,
-    hintY: 698,
-    statusY: 674,
+    /** Run-seed line, then the run summary, then the key hint. */
+    seedY: 652,
+    statusY: 676,
+    hintY: 700,
     /** Inner offsets inside a card, from its top edge. */
     cardTitleOffset: 34,
     cardLineOffset: 56,

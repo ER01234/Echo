@@ -18,7 +18,7 @@ export const simConfig = {
   maxEntities: 512,
   /** Placeholder body radius until per-kind enemy/weapon data exists (task 2.1). */
   defaultEntityRadius: 8,
-  /** Temporary fixed run seed until seed selection arrives in tasks 1.7/1.8. */
+  /** Fallback run seed used by the standard mode (task 4.7). */
   defaultRunSeed: 1,
 } as const;
 

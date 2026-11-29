@@ -119,6 +119,12 @@ describe('hub layout', () => {
       hubConfig.archiveKey,
       hubConfig.altarLabel,
       hubConfig.altarKey,
+      hubConfig.seedKey,
+      hubConfig.seedDailyTemplate,
+      hubConfig.seedStandardTemplate,
+      hubConfig.seedDailyOn,
+      hubConfig.seedStandardOn,
+      hubConfig.seedSaveFailed,
       hubConfig.hint,
     ];
 
@@ -159,7 +165,8 @@ describe('hub layout', () => {
     expect(layout.firstNodeHintY).toBeLessThan(buttonTop);
     expect(layout.echoHintY).toBeLessThan(buttonTop);
     expect(buttonBottom).toBeLessThan(secondaryTop);
-    expect(secondaryBottom).toBeLessThan(layout.statusY);
+    expect(secondaryBottom).toBeLessThan(layout.seedY);
+    expect(layout.seedY).toBeLessThan(layout.statusY);
     expect(layout.statusY).toBeLessThan(layout.hintY);
     expect(layout.hintY).toBeLessThan(gameConfig.height);
   });

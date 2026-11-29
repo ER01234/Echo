@@ -2,6 +2,7 @@ import { defaultCharacterId } from './characters';
 import type { CharacterId } from './characters';
 import type { EchoSnapshot } from './echo';
 import { memoryRankConfig } from './memory';
+import type { SeedMode } from './seed';
 
 /**
  * Persisted meta-progression save (docs/03-tech-architecture.md, section 3
@@ -12,10 +13,10 @@ import { memoryRankConfig } from './memory';
  * the Echo picked for the next run), so the hub works after a reload; schema v4
  * adds unlock progress (characters and the bosses whose first kill paid
  * Memory). Schema v5 adds achievements, the finished-run counter and the
- * repeatable Memory rank. Every migration fills the new fields with their
- * defaults.
+ * repeatable Memory rank; schema v6 adds the run-seed mode. Every migration
+ * fills the new fields with their defaults.
  */
-export const saveSchemaVersion = 5;
+export const saveSchemaVersion = 6;
 
 /**
  * Storage keys. The schema version lives inside the document, not in the key,
@@ -71,12 +72,15 @@ export interface SaveMetaProgress {
  * store reorders when an Echo is evicted, while a timestamp keeps pointing at
  * the same memory. `noEcho` records a deliberate "run without an Echo"; without
  * it a fresh save (nullable timestamp, `noEcho: false`) means "not picked yet",
- * so the hub pre-selects the strongest stored Echo.
+ * so the hub pre-selects the strongest stored Echo. Schema v6 adds `seedMode`:
+ * the daily seed itself is derived from the UTC date, so only the mode is
+ * worth storing.
  */
 export interface SaveHubState {
   characterId: CharacterId;
   selectedEchoAt: number | null;
   noEcho: boolean;
+  seedMode: SeedMode;
 }
 
 /**
@@ -117,7 +121,12 @@ export function createDefaultProgress(): SaveProgress {
   };
 }
 
-/** A fresh hub selection: the starting character and no Echo picked yet. */
+/** A fresh hub selection: the starting character, no Echo, standard seed. */
 export function createDefaultHubState(): SaveHubState {
-  return { characterId: defaultCharacterId, selectedEchoAt: null, noEcho: false };
+  return {
+    characterId: defaultCharacterId,
+    selectedEchoAt: null,
+    noEcho: false,
+    seedMode: 'default',
+  };
 }

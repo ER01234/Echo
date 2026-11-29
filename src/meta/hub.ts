@@ -81,6 +81,7 @@ export function rememberHubSelection(save: SaveData, choice: HubChoice): SaveDat
   return {
     ...save,
     hub: {
+      ...save.hub,
       characterId,
       selectedEchoAt: choice.echoCreatedAt,
       noEcho: choice.echoCreatedAt === null,
