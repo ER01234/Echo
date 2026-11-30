@@ -5,6 +5,7 @@ import type { EffectsSettings } from './effect-settings';
 import { memoryRankConfig } from './memory';
 import type { SeedMode } from './seed';
 import type { AudioSettings } from './settings';
+import type { TutorialProgress } from './tutorial';
 
 /**
  * Persisted meta-progression save (docs/03-tech-architecture.md, section 3
@@ -17,10 +18,11 @@ import type { AudioSettings } from './settings';
  * Memory). Schema v5 adds achievements, the finished-run counter and the
  * repeatable Memory rank; schema v6 adds the run-seed mode; schema v7 adds the
  * audio settings (music and effect volume plus mute); schema v8 adds the visual
- * effect switches (screen shake and damage numbers). Every migration fills the
- * new fields with their defaults.
+ * effect switches (screen shake and damage numbers); schema v9 adds the
+ * tutorial hints already shown to this profile. Every migration fills the new
+ * fields with their defaults.
  */
-export const saveSchemaVersion = 8;
+export const saveSchemaVersion = 9;
 
 /**
  * Storage keys. The schema version lives inside the document, not in the key,
@@ -52,6 +54,8 @@ export const saveLimits = {
   maxProgressAchievements: 32,
   /** Repeatable Memory rank ceiling, shared with the purchase rules. */
   maxMemoryRanks: memoryRankConfig.maxRanks,
+  /** The tutorial ships three hints; the rest is headroom. */
+  maxTutorialHints: 8,
 } as const;
 
 /** Fresh-account values. */
@@ -116,6 +120,8 @@ export interface SaveData {
   settings: AudioSettings;
   /** Screen shake and damage-number switches (task 5.2). */
   effects: EffectsSettings;
+  /** In-run tutorial hints already shown (task 5.3). */
+  tutorial: TutorialProgress;
 }
 
 /** A fresh unlock state: only the starting character, no credit yet. */

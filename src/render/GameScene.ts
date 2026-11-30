@@ -33,6 +33,8 @@ import type { EffectsSettings } from '../data/effect-settings';
 import { effectiveVolume } from '../data/settings';
 import type { AudioSettings } from '../data/settings';
 import { statusDefinitions } from '../data/statuses';
+import { tutorialHintById } from '../data/tutorial';
+import type { TutorialHintId } from '../data/tutorial';
 import { uiFont } from '../data/typography';
 import { weaponDefinitions } from '../data/weapons';
 import type { OrbitWeaponDefinition, WeaponDefinition, WeaponId } from '../data/weapons';
@@ -43,6 +45,7 @@ import { memoryEchoPower, memoryRank } from '../meta/memory';
 import { recordBossDefeat } from '../meta/progress';
 import { loadSave, writeSave } from '../meta/save';
 import { resolveRunSeed } from '../meta/seed';
+import { persistTutorialHint } from '../meta/tutorial';
 import { metaRunBonuses } from '../meta/tree';
 import type { MetaRunBonuses } from '../meta/tree';
 import { createLocalStorageSaveStorage } from '../meta/storage';
@@ -75,6 +78,8 @@ import { applyUpgrade } from '../sim/upgrade';
 import { equipWeapon, orbitBladePositions } from '../sim/weapon';
 import { World } from '../sim/world';
 import { isDebugEnabled } from '../ui/debug-flag';
+import { createTutorialState, updateTutorial } from '../ui/tutorial';
+import type { TutorialSnapshot, TutorialState } from '../ui/tutorial';
 import { drawArenaTiles } from './ArenaTiles';
 import { BossHud } from './BossHud';
 import { CombatEffects } from './CombatEffects';
@@ -90,6 +95,7 @@ import {
 } from './EnemySilhouettes';
 import { Hud } from './Hud';
 import { PortalChoice } from './PortalChoice';
+import { TutorialHint } from './TutorialHint';
 import { UpgradeChoice } from './UpgradeChoice';
 
 const PROJECTILE_POOL_SIZE = 64;
@@ -241,6 +247,8 @@ export class GameScene extends Phaser.Scene {
   private auraCircles: Phaser.GameObjects.Arc[] = [];
   private hud!: Hud;
   private bossHud!: BossHud;
+  private tutorialHint!: TutorialHint;
+  private tutorialState: TutorialState = createTutorialState();
   private debugOverlay: DebugOverlay | null = null;
   private keys!: ControlKeys;
   private dashKey!: Phaser.Input.Keyboard.Key;
@@ -336,6 +344,7 @@ export class GameScene extends Phaser.Scene {
       this.sfx?.stop();
       this.sfx = null;
       this.combatEffects.destroy();
+      this.tutorialHint.destroy();
       this.choice?.destroy();
       this.choice = null;
       this.portalChoice?.destroy();
@@ -390,6 +399,8 @@ export class GameScene extends Phaser.Scene {
     this.bindKeys();
     this.hud = new Hud(this);
     this.bossHud = new BossHud(this);
+    this.tutorialState = createTutorialState(this.savedTutorialSeen());
+    this.tutorialHint = new TutorialHint(this);
     this.startMusic();
     this.startSfx();
     this.debugOverlay = isDebugEnabled(window.location.search) ? new DebugOverlay(this) : null;
@@ -446,11 +457,59 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Feed the tutorial scheduler and draw whichever hint it returns.
+   *
+   * The snapshot comes from the simulation, so the hints follow the real fight
+   * instead of a timer: the controls hint disappears once the player actually
+   * dashes, and the danger hint waits for the first hostile wind-up.
+   */
+  private updateTutorial(deltaMs: number): void {
+    const snapshot: TutorialSnapshot = {
+      elapsed: this.world.time,
+      dashing: this.player.dashTimeLeft > 0,
+      telegraph: this.hasHostileTelegraph(),
+      hasEcho: this.world.echo !== null,
+    };
+    const { id, started } = updateTutorial(this.tutorialState, snapshot, deltaMs / 1000);
+
+    if (started !== null) {
+      this.rememberTutorialHint(started);
+    }
+
+    if (id === null) {
+      this.tutorialHint.hide();
+    } else {
+      this.tutorialHint.show(tutorialHintById[id].text);
+    }
+
+    this.tutorialHint.update(deltaMs / 1000);
+  }
+
+  /** True while an enemy or the boss is winding up an attack. */
+  private hasHostileTelegraph(): boolean {
+    const boss = this.world.boss;
+
+    if (boss !== null && boss.enemy.entity.active && boss.action !== null && boss.windupFor > 0) {
+      return true;
+    }
+
+    for (const enemy of this.world.enemies) {
+      if (enemy.phase === 'windup' && enemy.definition.attack !== undefined) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   override update(time: number, delta: number): void {
     this.handleWorldEvents(time);
     this.combatEffects.update(delta);
 
     if (this.phase !== 'combat') {
+      this.tutorialHint.clear();
+
       if (this.phase === 'over' && Phaser.Input.Keyboard.JustDown(this.restartKey)) {
         this.scene.restart({});
       }
@@ -464,6 +523,8 @@ export class GameScene extends Phaser.Scene {
       this.pendingDash = false;
       this.pendingAbility = false;
     }
+
+    this.updateTutorial(delta);
 
     const { entity } = this.player;
     const ringColor = isPlayerInvulnerable(this.player) ? colors.shock : this.playerAccent;
@@ -1158,6 +1219,27 @@ export class GameScene extends Phaser.Scene {
     const { save } = loadSave(storage);
 
     return save.effects;
+  }
+
+  /** Tutorial hints this profile has already seen; a fresh save starts empty. */
+  private savedTutorialSeen(): readonly TutorialHintId[] {
+    const storage = createLocalStorageSaveStorage();
+    const { save } = loadSave(storage);
+
+    return save.tutorial.seen;
+  }
+
+  /**
+   * Persist one shown hint.
+   *
+   * A failed write is ignored on purpose: the hint already appeared, and losing
+   * the "seen" flag only means it may show once more in a later room.
+   */
+  private rememberTutorialHint(id: TutorialHintId): void {
+    const storage = createLocalStorageSaveStorage();
+    const { save } = loadSave(storage);
+
+    persistTutorialHint(storage, save, id);
   }
 
   /** Starting stats of the chosen character with the bought meta nodes applied. */

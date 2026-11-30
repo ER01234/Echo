@@ -5,6 +5,7 @@ import { createDefaultEffectsSettings, sanitizeEffectsSettings } from '../data/e
 import { isBossId } from '../data/enemies';
 import { isSeedMode } from '../data/seed';
 import { createDefaultAudioSettings, sanitizeAudioSettings } from '../data/settings';
+import { createDefaultTutorialProgress } from '../data/tutorial';
 import {
   createDefaultHubState,
   createDefaultProgress,
@@ -17,6 +18,7 @@ import {
   type SaveProgress,
 } from '../data/save';
 import { sanitizeEchoes } from './echo';
+import { sanitizeTutorialProgress } from './tutorial';
 
 /**
  * Save layer for meta progression: schema, migrations, garbage protection
@@ -59,8 +61,9 @@ export interface SaveMigration {
  * 2 adds the Echo slots; version 3 adds the hub selection; version 4 adds the
  * unlock progress; version 5 adds achievements and the repeatable Memory rank;
  * version 6 adds the seed mode; version 7 adds the audio settings; version 8
- * adds the visual effect switches. Each step only has to create its new fields,
- * so saves from any earlier build keep working.
+ * adds the visual effect switches; version 9 adds the tutorial progress. Each
+ * step only has to create its new fields, so saves from any earlier build keep
+ * working.
  */
 export const saveMigrations: readonly SaveMigration[] = [
   {
@@ -109,6 +112,11 @@ export const saveMigrations: readonly SaveMigration[] = [
     to: 8,
     migrate: (save) => ({ ...save, effects: createDefaultEffectsSettings() }),
   },
+  {
+    from: 8,
+    to: 9,
+    migrate: (save) => ({ ...save, tutorial: createDefaultTutorialProgress() }),
+  },
 ];
 
 /** A new account: current version, zero currencies, empty tree and Echoes. */
@@ -125,6 +133,7 @@ export function createDefaultSave(): SaveData {
     progress: createDefaultProgress(),
     settings: createDefaultAudioSettings(),
     effects: createDefaultEffectsSettings(),
+    tutorial: createDefaultTutorialProgress(),
   };
 }
 
@@ -366,6 +375,7 @@ export function sanitizeSave(raw: unknown): SaveData {
     progress,
     settings: sanitizeAudioSettings(ownValue(source, 'settings')),
     effects: sanitizeEffectsSettings(ownValue(source, 'effects')),
+    tutorial: sanitizeTutorialProgress(ownValue(source, 'tutorial')),
   };
 }
 

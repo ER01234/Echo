@@ -12,6 +12,7 @@ import {
 import type { SaveData } from '../../src/data/save';
 import { createDefaultAudioSettings } from '../../src/data/settings';
 import { createDefaultEffectsSettings } from '../../src/data/effect-settings';
+import { createDefaultTutorialProgress } from '../../src/data/tutorial';
 import {
   createDefaultSave,
   loadSave,
@@ -64,7 +65,7 @@ const migrationChainToThree: SaveMigration[] = [
 
 describe('save schema data', () => {
   it('pins the current schema version and two distinct slots', () => {
-    expect(saveSchemaVersion).toBe(8);
+    expect(saveSchemaVersion).toBe(9);
     expect(saveKeys.primary).not.toBe(saveKeys.backup);
     expect(saveSources).toEqual(['primary', 'backup', 'default']);
     expect(saveDefaults).toEqual({ shards: 0, memory: 0 });
@@ -91,6 +92,7 @@ describe('save schema data', () => {
       progress: createDefaultProgress(),
       settings: createDefaultAudioSettings(),
       effects: createDefaultEffectsSettings(),
+      tutorial: createDefaultTutorialProgress(),
     });
 
     first.meta.shards = 5;
@@ -118,6 +120,7 @@ describe('sanitizeSave', () => {
       progress: createDefaultProgress(),
       settings: createDefaultAudioSettings(),
       effects: createDefaultEffectsSettings(),
+      tutorial: createDefaultTutorialProgress(),
     });
   });
 
@@ -215,6 +218,7 @@ describe('sanitizeSave', () => {
       'progress',
       'schemaVersion',
       'settings',
+      'tutorial',
     ]);
     expect(Object.keys(save.meta).sort()).toEqual(['memory', 'purchasedNodes', 'shards']);
     expect(Object.keys(save.hub).sort()).toEqual([
@@ -434,6 +438,7 @@ describe('loadSave', () => {
       progress: createDefaultProgress(),
       settings: createDefaultAudioSettings(),
       effects: createDefaultEffectsSettings(),
+      tutorial: createDefaultTutorialProgress(),
     });
   });
 
@@ -510,6 +515,7 @@ describe('writeSave', () => {
       progress: createDefaultProgress(),
       settings: createDefaultAudioSettings(),
       effects: createDefaultEffectsSettings(),
+      tutorial: createDefaultTutorialProgress(),
     });
   });
 
@@ -546,7 +552,7 @@ describe('writeSave', () => {
 
 describe('migrations', () => {
   it('ships every migration step up to the current schema', () => {
-    expect(saveMigrations).toHaveLength(7);
+    expect(saveMigrations).toHaveLength(8);
     expect(saveMigrations[0].from).toBe(1);
     expect(saveMigrations[0].to).toBe(2);
     expect(saveMigrations[1].from).toBe(2);
@@ -561,7 +567,9 @@ describe('migrations', () => {
     expect(saveMigrations[5].to).toBe(7);
     expect(saveMigrations[6].from).toBe(7);
     expect(saveMigrations[6].to).toBe(8);
-    expect(saveMigrations[6].to).toBe(saveSchemaVersion);
+    expect(saveMigrations[7].from).toBe(8);
+    expect(saveMigrations[7].to).toBe(9);
+    expect(saveMigrations[7].to).toBe(saveSchemaVersion);
   });
 
   it('migrates a v1 save by adding Echo slots, a default hub and unlock progress', () => {
@@ -583,6 +591,7 @@ describe('migrations', () => {
       progress: createDefaultProgress(),
       settings: createDefaultAudioSettings(),
       effects: createDefaultEffectsSettings(),
+      tutorial: createDefaultTutorialProgress(),
     });
   });
 
@@ -628,6 +637,22 @@ describe('migrations', () => {
     expect(result?.effects).toEqual(createDefaultEffectsSettings());
   });
 
+  it('adds default tutorial progress when migrating a v8 save', () => {
+    const result = migrateSave({
+      schemaVersion: 8,
+      meta: { shards: 3, memory: 0, purchasedNodes: [] },
+      echoes: [],
+      hub: createDefaultHubState(),
+      progress: createDefaultProgress(),
+      settings: createDefaultAudioSettings(),
+      effects: createDefaultEffectsSettings(),
+    });
+
+    expect(result?.schemaVersion).toBe(saveSchemaVersion);
+    expect(result?.meta.shards).toBe(3);
+    expect(result?.tutorial).toEqual(createDefaultTutorialProgress());
+  });
+
   it('keeps stored effect switches through a load', () => {
     const result = sanitizeSave({
       schemaVersion: saveSchemaVersion,
@@ -635,6 +660,15 @@ describe('migrations', () => {
     });
 
     expect(result.effects).toEqual({ screenShake: false, damageNumbers: true });
+  });
+
+  it('keeps stored tutorial hints through a load', () => {
+    const result = sanitizeSave({
+      schemaVersion: saveSchemaVersion,
+      tutorial: { seen: ['controls', 'danger'] },
+    });
+
+    expect(result.tutorial).toEqual({ seen: ['controls', 'danger'] });
   });
 
   it('keeps stored audio settings through a load', () => {
@@ -749,6 +783,7 @@ describe('migrations', () => {
       progress: createDefaultProgress(),
       settings: createDefaultAudioSettings(),
       effects: createDefaultEffectsSettings(),
+      tutorial: createDefaultTutorialProgress(),
     });
   });
 
@@ -839,6 +874,7 @@ describe('meta layer boundaries', () => {
       'settings.ts',
       'storage.ts',
       'tree.ts',
+      'tutorial.ts',
     ]);
   });
 
