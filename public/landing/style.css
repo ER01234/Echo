@@ -453,6 +453,11 @@ code {
   color: var(--muted);
 }
 
+/* The cut list sits directly under the plan table, so it spans the table width. */
+.plan + .note {
+  max-width: 100%;
+}
+
 /* Plan ------------------------------------------------------------------ */
 
 .plan {
