@@ -523,3 +523,15 @@ export function writeSave(storage: SaveStorage, save: SaveData): boolean {
     return false;
   }
 }
+
+/**
+ * Wipe the profile: overwrite both slots with a default save.
+ *
+ * Used by the "reset profile" row on the settings screen. The caller checks the
+ * result and only leaves the screen when the write succeeded, so a browser with
+ * disabled storage never shows an empty profile that would come back after a
+ * reload.
+ */
+export function resetSave(storage: SaveStorage): boolean {
+  return writeSave(storage, createDefaultSave());
+}

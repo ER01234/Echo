@@ -19,7 +19,7 @@ import {
 } from '../data/settings';
 import { settingsConfig } from '../data/settings-ui';
 import { uiFont } from '../data/typography';
-import { loadSave } from '../meta/save';
+import { loadSave, resetSave } from '../meta/save';
 import type { SaveStorage } from '../meta/save';
 import { saveSettings } from '../meta/settings';
 import { createLocalStorageSaveStorage } from '../meta/storage';
@@ -31,8 +31,8 @@ interface VolumeRow {
   readonly percent: Phaser.GameObjects.Text;
 }
 
-/** Music, effects, mute, screen shake, damage numbers and the back button. */
-const ROW_COUNT = 6;
+/** Music, effects, mute, screen shake, damage numbers, profile reset and back. */
+const ROW_COUNT = 7;
 
 function toColor(css: string): number {
   return Phaser.Display.Color.HexStringToColor(css).color;
@@ -61,6 +61,9 @@ export class SettingsScene extends Phaser.Scene {
   private selectionFrames: Phaser.GameObjects.Rectangle[] = [];
   private muteState!: Phaser.GameObjects.Text;
   private toggleStates: { key: keyof EffectsSettings; text: Phaser.GameObjects.Text }[] = [];
+  private resetState!: Phaser.GameObjects.Text;
+  private resetArmed = false;
+  private resetTimer: Phaser.Time.TimerEvent | null = null;
   private statusText!: Phaser.GameObjects.Text;
   private noteText!: Phaser.GameObjects.Text;
   private upKeys: Phaser.Input.Keyboard.Key[] = [];
@@ -84,6 +87,8 @@ export class SettingsScene extends Phaser.Scene {
     this.effects = { ...save.effects };
     this.selected = 0;
     this.leaving = false;
+    this.resetArmed = false;
+    this.resetTimer = null;
     this.volumeRows = [];
     this.toggleStates = [];
     this.selectionFrames = [];
@@ -188,6 +193,7 @@ export class SettingsScene extends Phaser.Scene {
     this.createMuteRow();
     this.createToggleRow(3, 3, 'screenShake', settingsConfig.shakeLabel);
     this.createToggleRow(4, 4, 'damageNumbers', settingsConfig.damageNumbersLabel);
+    this.createResetRow();
     this.createBackButton();
   }
 
@@ -332,6 +338,48 @@ export class SettingsScene extends Phaser.Scene {
     this.toggleStates.push({ key, text: state });
   }
 
+  /**
+   * Destructive row: the first press only arms it, the second one resets.
+   *
+   * The confirmation expires after a few seconds, so a single accidental press
+   * can never wipe the profile. The reset itself is a save-layer call; if the
+   * storage refuses the write the screen says so and the profile stays intact.
+   */
+  private createResetRow(): void {
+    const { layout, sizes } = settingsConfig;
+    const index = 5;
+    const top = layout.rowTops[index] ?? layout.rowTops[0];
+    const centerY = top + layout.rowHeight / 2;
+    const frame = this.add
+      .rectangle(layout.rowLeft, top, layout.rowWidth, layout.rowHeight, toColor(palette.bg), 0.25)
+      .setOrigin(0, 0)
+      .setStrokeStyle(1, toColor(palette.line), 0.8)
+      .setInteractive({ useHandCursor: true });
+
+    frame.on('pointerdown', () => {
+      this.selectRow(index);
+      this.requestReset();
+    });
+
+    this.selectionFrames.push(frame);
+
+    this.text(
+      layout.labelX,
+      centerY,
+      settingsConfig.resetLabel,
+      sizes.rowLabel,
+      palette.danger,
+    ).setOrigin(0, 0.5);
+
+    this.resetState = this.text(
+      layout.muteValueX,
+      centerY,
+      settingsConfig.resetValue,
+      sizes.rowValue,
+      palette.muted,
+    ).setOrigin(1, 0.5);
+  }
+
   private createBackButton(): void {
     const { layout, sizes } = settingsConfig;
     const centerX = (layout.panelLeft + layout.panelWidth / 2) | 0;
@@ -447,6 +495,11 @@ export class SettingsScene extends Phaser.Scene {
 
     if (this.selected === 4) {
       this.toggleEffectSetting('damageNumbers');
+      return;
+    }
+
+    if (this.selected === 5) {
+      this.requestReset();
     }
   }
 
@@ -472,6 +525,46 @@ export class SettingsScene extends Phaser.Scene {
   private applySettings(): void {
     this.sfx?.setSettings(this.settings);
     this.music?.setVolume(effectiveVolume(this.settings, 'music'));
+  }
+
+  /**
+   * Arm, then execute the profile reset.
+   *
+   * The first call only turns the row into "press again"; the second one writes
+   * a fresh save over both slots and returns to the hub, which then reads the
+   * empty profile. A failed write leaves the profile untouched.
+   */
+  private requestReset(): void {
+    if (this.leaving) {
+      return;
+    }
+
+    if (!this.resetArmed) {
+      this.resetArmed = true;
+      this.sfx?.play('uiClick');
+      this.resetTimer?.remove(false);
+      this.resetTimer = this.time.delayedCall(settingsConfig.resetConfirmSeconds * 1000, () => {
+        this.resetArmed = false;
+        this.resetTimer = null;
+        this.render();
+      });
+      this.render();
+      return;
+    }
+
+    this.resetArmed = false;
+    this.resetTimer?.remove(false);
+    this.resetTimer = null;
+    this.sfx?.play('uiClick');
+
+    if (!resetSave(this.storage)) {
+      this.statusText.setText(settingsConfig.resetFailedLabel).setColor(palette.danger);
+      this.render();
+      return;
+    }
+
+    this.leaving = true;
+    this.scene.start(SceneKey.Hub, {});
   }
 
   private persist(): void {
@@ -518,6 +611,10 @@ export class SettingsScene extends Phaser.Scene {
       state.text.setText(enabled ? settingsConfig.toggleOn : settingsConfig.toggleOff);
       state.text.setColor(enabled ? palette.heal : palette.muted);
     }
+
+    this.resetState
+      .setText(this.resetArmed ? settingsConfig.resetConfirm : settingsConfig.resetValue)
+      .setColor(this.resetArmed ? palette.danger : palette.muted);
 
     this.selectionFrames.forEach((frame, index) => {
       const selected = index === this.selected;

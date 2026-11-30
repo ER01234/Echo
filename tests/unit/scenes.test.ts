@@ -40,6 +40,11 @@ describe('sceneOrder', () => {
     expect(sceneOrder.indexOf(SceneKey.Settings)).toBeLessThan(sceneOrder.indexOf(SceneKey.Game));
   });
 
+  it('keeps the credits between the hub and the run', () => {
+    expect(sceneOrder.indexOf(SceneKey.Hub)).toBeLessThan(sceneOrder.indexOf(SceneKey.Credits));
+    expect(sceneOrder.indexOf(SceneKey.Credits)).toBeLessThan(sceneOrder.indexOf(SceneKey.Game));
+  });
+
   it('leaves the game scene after boot', () => {
     expect(sceneOrder.indexOf(SceneKey.Boot)).toBeLessThan(sceneOrder.indexOf(SceneKey.Game));
   });

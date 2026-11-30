@@ -17,6 +17,7 @@ import {
   createDefaultSave,
   loadSave,
   migrateSave,
+  resetSave,
   runMigrations,
   sanitizeHubState,
   sanitizeSave,
@@ -479,6 +480,35 @@ describe('loadSave', () => {
     };
 
     expect(loadSave(storage).source).toBe('default');
+  });
+});
+
+describe('resetSave', () => {
+  it('overwrites both slots with a fresh document', () => {
+    const storage = createMemoryStorage();
+    const save = createDefaultSave();
+
+    save.meta.shards = 500;
+    save.meta.memory = 7;
+    save.meta.purchasedNodes = ['sturdyBones'];
+    save.tutorial.seen.push('controls', 'danger');
+    expect(writeSave(storage, save)).toBe(true);
+
+    expect(resetSave(storage)).toBe(true);
+    expect(loadSave(storage)).toEqual({ save: createDefaultSave(), source: 'primary' });
+    expect(JSON.parse(storage.values.get(saveKeys.primary) ?? 'null')).toEqual(createDefaultSave());
+    expect(JSON.parse(storage.values.get(saveKeys.backup) ?? 'null')).toEqual(createDefaultSave());
+  });
+
+  it('reports a failed reset instead of pretending the profile is gone', () => {
+    const storage: SaveStorage = {
+      read: () => null,
+      write: () => {
+        throw new Error('quota exceeded');
+      },
+    };
+
+    expect(resetSave(storage)).toBe(false);
   });
 });
 

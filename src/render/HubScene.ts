@@ -76,6 +76,7 @@ export class HubScene extends Phaser.Scene {
   private archiveKey!: Phaser.Input.Keyboard.Key;
   private altarKey!: Phaser.Input.Keyboard.Key;
   private settingsKey!: Phaser.Input.Keyboard.Key;
+  private creditsKey!: Phaser.Input.Keyboard.Key;
   private seedKey!: Phaser.Input.Keyboard.Key;
   private launching = false;
 
@@ -141,6 +142,10 @@ export class HubScene extends Phaser.Scene {
 
     if (Phaser.Input.Keyboard.JustDown(this.settingsKey)) {
       this.openSettings();
+    }
+
+    if (Phaser.Input.Keyboard.JustDown(this.creditsKey)) {
+      this.openCredits();
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.seedKey)) {
@@ -483,6 +488,12 @@ export class HubScene extends Phaser.Scene {
       palette.text,
       () => this.openSettings(),
     );
+    this.createSecondaryButton(
+      layout.creditsButtonX,
+      `${hubConfig.creditsLabel} [${hubConfig.creditsKey}]`,
+      palette.heal,
+      () => this.openCredits(),
+    );
 
     this.text(centerX, layout.hintY, hubConfig.hint, sizes.hint, palette.muted).setOrigin(0.5);
 
@@ -597,6 +608,7 @@ export class HubScene extends Phaser.Scene {
     this.archiveKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C);
     this.altarKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A);
     this.settingsKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S);
+    this.creditsKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.I);
     this.seedKey = keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D);
   }
 
@@ -638,6 +650,16 @@ export class HubScene extends Phaser.Scene {
 
     this.launching = true;
     this.scene.start(SceneKey.Settings, {});
+  }
+
+  /** Open the credits and licences screen. */
+  private openCredits(): void {
+    if (this.launching) {
+      return;
+    }
+
+    this.launching = true;
+    this.scene.start(SceneKey.Credits, {});
   }
 
   private chooseCharacter(id: CharacterId): void {

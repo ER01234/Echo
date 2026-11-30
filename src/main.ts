@@ -4,6 +4,7 @@ import { SceneKey, sceneOrder } from './data/scenes';
 import { AltarScene } from './render/AltarScene';
 import { ArchiveScene } from './render/ArchiveScene';
 import { BootScene } from './render/BootScene';
+import { CreditsScene } from './render/CreditsScene';
 import { GameScene } from './render/GameScene';
 import { HubScene } from './render/HubScene';
 import { MetaScene } from './render/MetaScene';
@@ -20,6 +21,7 @@ const sceneClasses = {
   [SceneKey.Archive]: ArchiveScene,
   [SceneKey.Altar]: AltarScene,
   [SceneKey.Settings]: SettingsScene,
+  [SceneKey.Credits]: CreditsScene,
   [SceneKey.Game]: GameScene,
   [SceneKey.RunEnd]: RunEndScene,
   [SceneKey.Staging]: StagingScene,

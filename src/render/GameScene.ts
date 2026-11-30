@@ -25,6 +25,7 @@ import { mirrorConfig } from '../data/mirror';
 import { mutationConfig } from '../data/mutations';
 import { biomeMusicTrack, musicTracks } from '../data/music';
 import { palette } from '../data/palette';
+import { pauseConfig } from '../data/pause-ui';
 import { playerConfig, playerLimits } from '../data/player';
 import { SceneKey } from '../data/scenes';
 import type { RunOutcome } from '../data/run-end';
@@ -94,6 +95,7 @@ import {
   silhouetteScale,
 } from './EnemySilhouettes';
 import { Hud } from './Hud';
+import { PauseMenu } from './PauseMenu';
 import { PortalChoice } from './PortalChoice';
 import { TutorialHint } from './TutorialHint';
 import { UpgradeChoice } from './UpgradeChoice';
@@ -249,15 +251,19 @@ export class GameScene extends Phaser.Scene {
   private bossHud!: BossHud;
   private tutorialHint!: TutorialHint;
   private tutorialState: TutorialState = createTutorialState();
+  private pauseMenu: PauseMenu | null = null;
   private debugOverlay: DebugOverlay | null = null;
   private keys!: ControlKeys;
   private dashKey!: Phaser.Input.Keyboard.Key;
   private abilityKey!: Phaser.Input.Keyboard.Key;
   private restartKey!: Phaser.Input.Keyboard.Key;
+  private pauseKey!: Phaser.Input.Keyboard.Key;
+  private pauseAltKey!: Phaser.Input.Keyboard.Key;
+  private hubKey!: Phaser.Input.Keyboard.Key;
   private pendingDash = false;
   private pendingAbility = false;
   private rightWasDown = false;
-  private phase: 'combat' | 'portal' | 'choice' | 'over' = 'combat';
+  private phase: 'combat' | 'portal' | 'choice' | 'over' | 'paused' = 'combat';
   private choice: UpgradeChoice | null = null;
   private portalChoice: PortalChoice | null = null;
 
@@ -345,6 +351,8 @@ export class GameScene extends Phaser.Scene {
       this.sfx = null;
       this.combatEffects.destroy();
       this.tutorialHint.destroy();
+      this.pauseMenu?.destroy();
+      this.pauseMenu = null;
       this.choice?.destroy();
       this.choice = null;
       this.portalChoice?.destroy();
@@ -401,6 +409,11 @@ export class GameScene extends Phaser.Scene {
     this.bossHud = new BossHud(this);
     this.tutorialState = createTutorialState(this.savedTutorialSeen());
     this.tutorialHint = new TutorialHint(this);
+    this.pauseMenu = new PauseMenu(this, {
+      resume: () => this.resumePause(),
+      restart: () => this.restartRun(),
+      hub: () => this.exitToHub(),
+    });
     this.startMusic();
     this.startSfx();
     this.debugOverlay = isDebugEnabled(window.location.search) ? new DebugOverlay(this) : null;
@@ -503,8 +516,89 @@ export class GameScene extends Phaser.Scene {
     return false;
   }
 
+  /**
+   * Freeze the run and show the pause panel.
+   *
+   * The simulation only moves inside `update`, so not calling `world.advance`
+   * stops enemies, bullets and timers while the world, camera and HUD stay
+   * exactly as they were. Music drops to a quiet level so that the pause is
+   * audible, and the tutorial line is cleared before the panel appears.
+   */
+  private openPause(): void {
+    if (this.phase !== 'combat' || this.pauseMenu === null) {
+      return;
+    }
+
+    this.phase = 'paused';
+    this.tutorialHint.clear();
+    this.music?.setVolume(effectiveVolume(this.audioSettings, 'music') * pauseConfig.musicDuck);
+    this.pauseMenu.show(this.pauseSummary());
+  }
+
+  /** Close the panel and let the simulation run again. */
+  private resumePause(): void {
+    if (this.phase !== 'paused') {
+      return;
+    }
+
+    this.phase = 'combat';
+    this.pauseMenu?.hide();
+    this.music?.setVolume(effectiveVolume(this.audioSettings, 'music'));
+    this.pendingDash = false;
+    this.pendingAbility = false;
+  }
+
+  /** Keys of the open pause panel; the simulation stays frozen here. */
+  private updatePause(): void {
+    if (
+      Phaser.Input.Keyboard.JustDown(this.pauseKey) ||
+      Phaser.Input.Keyboard.JustDown(this.pauseAltKey)
+    ) {
+      this.resumePause();
+      return;
+    }
+
+    if (Phaser.Input.Keyboard.JustDown(this.restartKey)) {
+      this.restartRun();
+      return;
+    }
+
+    if (Phaser.Input.Keyboard.JustDown(this.hubKey)) {
+      this.exitToHub();
+    }
+  }
+
+  /** Abandon the run and start a fresh one with the same hub pick. */
+  private restartRun(): void {
+    this.scene.restart({});
+  }
+
+  /** Leave the run for the hub; the run is lost, as on the Staging Ground. */
+  private exitToHub(): void {
+    this.scene.start(SceneKey.Hub, {});
+  }
+
+  /** "КОМНАТА 3 ИЗ 12 · HP 70/100 · ОСКОЛКИ 24". */
+  private pauseSummary(): string {
+    const room = this.world.room;
+
+    return replaceTokens(pauseConfig.summaryTemplate, {
+      room: String((room?.roomIndex ?? 0) + 1),
+      total: String(runStructure.totalRooms),
+      hp: String(Math.max(0, Math.ceil(this.player.entity.hp))),
+      maxHp: String(Math.max(1, Math.ceil(this.player.entity.maxHp))),
+      shards: String(this.world.shardsCollected),
+    });
+  }
+
   override update(time: number, delta: number): void {
     this.handleWorldEvents(time);
+
+    if (this.phase === 'paused') {
+      this.updatePause();
+      return;
+    }
+
     this.combatEffects.update(delta);
 
     if (this.phase !== 'combat') {
@@ -514,6 +608,14 @@ export class GameScene extends Phaser.Scene {
         this.scene.restart({});
       }
 
+      return;
+    }
+
+    if (
+      Phaser.Input.Keyboard.JustDown(this.pauseKey) ||
+      Phaser.Input.Keyboard.JustDown(this.pauseAltKey)
+    ) {
+      this.openPause();
       return;
     }
 
@@ -600,6 +702,9 @@ export class GameScene extends Phaser.Scene {
     this.dashKey = key(Phaser.Input.Keyboard.KeyCodes.SPACE);
     this.abilityKey = key(Phaser.Input.Keyboard.KeyCodes.Q);
     this.restartKey = key(Phaser.Input.Keyboard.KeyCodes.R);
+    this.pauseKey = key(Phaser.Input.Keyboard.KeyCodes.ESC);
+    this.pauseAltKey = key(Phaser.Input.Keyboard.KeyCodes.P);
+    this.hubKey = key(Phaser.Input.Keyboard.KeyCodes.H);
     // Right mouse is the second ability binding from docs/02; without this the
     // browser menu would open on every cast.
     this.input.mouse?.disableContextMenu();
@@ -1919,4 +2024,9 @@ export class GameScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(100);
   }
+}
+
+/** Fill `{token}` slots in a copy template. */
+function replaceTokens(template: string, tokens: Readonly<Record<string, string>>): string {
+  return template.replace(/\{(\w+)\}/g, (match, token: string) => tokens[token] ?? match);
 }
