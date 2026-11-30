@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>ECHO — каждая смерть становится союзником</title>
+    <meta
+      name="description"
+      content="ECHO — браузерный action-roguelite: 12 комнат, три биома и три босса. Смерть оставляет Эхо: снимок вашего билда сражается рядом в следующем забеге."
+    />
+    <link
+      rel="preload"
+      href="../fonts/PressStart2P-Regular.ttf"
+      as="font"
+      type="font/ttf"
+      crossorigin
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Перейти к содержанию</a>
+
+    <header class="hero">
+      <div class="wrap">
+        <p class="eyebrow">GamesUp42 · тестовое задание · браузерный прототип</p>
+        <h1 class="hero__title">ECHO</h1>
+        <p class="hero__tagline">Каждая смерть становится союзником</p>
+        <p class="hero__lead">
+          Action-roguelite прямо в браузере: двенадцать комнат, три биома и три босса. Один забег
+          длится около двенадцати минут, а после гибели ваш билд возвращается призраком-союзником.
+        </p>
+        <p class="hero__actions">
+          <a class="button button--primary" href="../">ИГРАТЬ В БРАУЗЕРЕ</a>
+          <a class="button" href="https://github.com/ER01234/Echo">КОД НА GITHUB</a>
+        </p>
+        <ul class="badges">
+          <li>без установки и аккаунта</li>
+          <li>60 FPS при 150 врагах</li>
+          <li>WASD, ПРОБЕЛ, Q</li>
+        </ul>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="section section--flush" aria-label="Скриншоты">
+        <div class="wrap">
+          <figure class="shot shot--wide">
+            <img
+              src="./combat.png"
+              width="1280"
+              height="720"
+              alt="Бой с Каменным стражем: полоса босса и фаза 2/3, телеграф удара, ядовитые лужи, осколки и Эхо рядом с игроком"
+            />
+            <figcaption>
+              Босс биома «Руины»: три фазы, телеграфы ударов и Эхо-союзник слева от игрока.
+            </figcaption>
+          </figure>
+          <div class="gifs">
+            <figure class="shot">
+              <img
+                src="./combat.gif"
+                width="640"
+                height="360"
+                loading="lazy"
+                alt="Пять секунд боя: игрок уходит от врагов, стреляет, собирает осколки, Эхо держится рядом"
+              />
+              <figcaption>Бой: волны, снаряды, осколки. GIF снят с настоящей игры.</figcaption>
+            </figure>
+            <figure class="shot">
+              <img
+                src="./echo-birth.gif"
+                width="640"
+                height="360"
+                loading="lazy"
+                alt="Экран смерти: частицы сходятся в силуэт, появляется имя нового Эхо и награды забега"
+              />
+              <figcaption>Смерть → рождение Эхо: снимок билда уходит в хранилище.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="idea-title">
+        <div class="wrap">
+          <h2 id="idea-title">Идея в трёх строках</h2>
+          <p class="lead">
+            Вы — Хроникёр в рушащемся мире: арена, волны врагов и босс в конце каждого биома.
+          </p>
+          <p class="lead">
+            Каждый забег заканчивается смертью, и эта смерть оставляет <b>Эхо</b> — снимок вашего
+            оружия, улучшений и тегов.
+          </p>
+          <p class="lead">
+            В следующем забеге Эхо дерётся рядом, а совпадение доминирующих тегов включает
+            <b>Резонанс</b> — общий бонус на двоих.
+          </p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="loop-title">
+        <div class="wrap">
+          <h2 id="loop-title">Что делает игрок</h2>
+          <ol class="loop">
+            <li>
+              <h3>Забег</h3>
+              <p>
+                Двенадцать комнат по сорок пять секунд: волны врагов, телеграфы атак, рывок с
+                неуязвимостью.
+              </p>
+            </li>
+            <li>
+              <h3>Выбор</h3>
+              <p>
+                После комнаты — два портала (улучшение, лечение, осколки или элита), затем одна из
+                трёх-четырёх карточек. В конце биома вместо улучшений приходит мутация.
+              </p>
+            </li>
+            <li>
+              <h3>Финал</h3>
+              <p>
+                Победа или смерть: осколки, Память, достижения и рождение нового Эхо. Хранилище
+                держит три слота, слабейшее Эхо вытесняется.
+              </p>
+            </li>
+            <li>
+              <h3>Хаб</h3>
+              <p>
+                Выбрать персонажа и Эхо, вложить осколки в мета-дерево, открыть персонажа за Память,
+                расплавить лишнее Эхо на алтаре.
+              </p>
+            </li>
+            <li>
+              <h3>Снова в бой</h3>
+              <p>
+                Союзник, резонанс и постоянные бонусы уже с вами. «Сид дня» делает забег одинаковым
+                для всех — удобно сравнивать билды.
+              </p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="hook-title">
+        <div class="wrap">
+          <h2 id="hook-title">Чем выделяется</h2>
+          <div class="cards">
+            <article class="card">
+              <h3 class="card__title card__title--echo">Эхо</h3>
+              <p>
+                Снимок прошлого забега реально сражается: своим оружием и со своей силой. Сила
+                растёт с глубиной (0.4 + 0.1 за комнату, до 1.2) и складывается с бонусами
+                мета-дерева и ранга Памяти.
+              </p>
+            </article>
+            <article class="card">
+              <h3 class="card__title card__title--resonance">Резонанс</h3>
+              <p>
+                Совпал доминирующий тег — включается один из пяти бонусов: ПЛАМЯ (+30% урона по
+                горящим), ЗАРАЗА (+1 стак отравления), ЦЕПЬ (+1 цель цепи Шока), ХОР (духи стреляют
+                чаще), БАСТИОН (контактный урон ×0.7).
+              </p>
+            </article>
+            <article class="card">
+              <h3 class="card__title card__title--shard">Билды</h3>
+              <p>
+                Пять тегов, пятнадцать синергий и десять мутаций: горящие враги взрываются ядом,
+                цепная молния бьёт по орбитам. Решение — каждые сорок-шестьдесят секунд.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="why-title">
+        <div class="wrap">
+          <h2 id="why-title">Почему интересно</h2>
+          <ul class="list">
+            <li>Решение каждые 40–60 секунд: карточка, портал, мутация, новый узел дерева.</li>
+            <li>Проигрыш не обнуляет прогресс: он готовит союзника для следующего забега.</li>
+            <li>
+              «Ещё один забег»: полный забег — двенадцать комнат и три босса, а мета-дерево и
+              персонажи открываются по ходу.
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="content-title">
+        <div class="wrap">
+          <h2 id="content-title">Что есть в прототипе</h2>
+          <ul class="stats">
+            <li><b data-fact="biomes">3</b><span>биома: Руины, Топи, Шпиль</span></li>
+            <li><b data-fact="rooms">12</b><span>комнат в забеге</span></li>
+            <li><b data-fact="bosses">3</b><span>босса с фазами</span></li>
+            <li><b data-fact="enemies">18</b><span>обычных врагов</span></li>
+            <li><b data-fact="elites">3</b><span>элиты</span></li>
+            <li><b data-fact="weapons">8</b><span>видов оружия</span></li>
+            <li><b data-fact="passives">28</b><span>пассивных улучшений</span></li>
+            <li><b data-fact="synergies">15</b><span>синергий</span></li>
+            <li><b data-fact="mutations">10</b><span>мутаций</span></li>
+            <li><b data-fact="characters">4</b><span>персонажа со способностью</span></li>
+            <li><b data-fact="metaNodes">20</b><span>узлов мета-дерева</span></li>
+            <li><b data-fact="achievements">10</b><span>достижений и Память</span></li>
+          </ul>
+          <p class="note">
+            Управление: WASD или стрелки — движение, ПРОБЕЛ — рывок, Q или ПКМ — способность
+            персонажа, ESC — пауза, 1–4 или клик — выбор карточки.
+          </p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="gallery-title">
+        <div class="wrap">
+          <h2 id="gallery-title">Ещё скриншоты</h2>
+          <div class="gallery">
+            <figure class="shot">
+              <img
+                src="./hub.png"
+                width="1280"
+                height="720"
+                loading="lazy"
+                alt="Хаб: четыре персонажа, три слота Эхо и кнопки дерева, архива, алтаря и настроек"
+              />
+              <figcaption>Хаб: персонаж, три слота Эхо, осколки и Память.</figcaption>
+            </figure>
+            <figure class="shot">
+              <img
+                src="./portals.png"
+                width="1280"
+                height="720"
+                loading="lazy"
+                alt="Выбор пути: два портала — улучшение и элита с наградой в осколках"
+              />
+              <figcaption>Развилка после комнаты: награда или риск.</figcaption>
+            </figure>
+            <figure class="shot">
+              <img
+                src="./choice.png"
+                width="1280"
+                height="720"
+                loading="lazy"
+                alt="Выбор улучшения: четыре карточки с редкостями, одна из них помечена как оружие"
+              />
+              <figcaption>Выбор улучшения: редкость, оружие и пассивки.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="plan-title">
+        <div class="wrap">
+          <h2 id="plan-title">План на 6 месяцев</h2>
+          <table class="plan">
+            <caption>
+              Один разработчик и контрактные художник и звукорежиссёр; бюджет аутсорса обсуждается.
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Месяц</th>
+                <th scope="col">Результат</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>1</td>
+                <td>
+                  Вертикальный срез: финальный арт-стиль, оптимизация, Steamworks (достижения,
+                  облако).
+                </td>
+              </tr>
+              <tr>
+                <td>2</td>
+                <td>Биомы в финальном качестве, система оружия и синергий v2, проход по UI/UX.</td>
+              </tr>
+              <tr>
+                <td>3</td>
+                <td>Третий биом и боссы, мета-прогрессия целиком, второй набор персонажей.</td>
+              </tr>
+              <tr>
+                <td>4</td>
+                <td>
+                  Контент-ап (оружие до 20, мутации до 25), баланс по данным, локализация EN/RU/ZH.
+                </td>
+              </tr>
+              <tr>
+                <td>5</td>
+                <td>
+                  Демо для Steam Next Fest, страница в Steam, закрытое тестирование, звук и музыка.
+                </td>
+              </tr>
+              <tr>
+                <td>6</td>
+                <td>Правки по отзывам, трейлер, релиз в Early Access.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="market-title">
+        <div class="wrap">
+          <h2 id="market-title">Коммерческий потенциал</h2>
+          <ul class="list">
+            <li>
+              <b>Рынок.</b> Roguelite — жанр с хитами небольших команд (Vampire Survivors, Brotato,
+              Hades). Короткий цикл в десять-двенадцать минут хорошо смотрится у стримеров.
+            </li>
+            <li>
+              <b>Отличие.</b> Эхо превращает поражение в ресурс: механика объясняется одной фразой и
+              сразу читается в трейлере.
+            </li>
+            <li>
+              <b>Аудитория и цена.</b> Игроки 16–35 лет, любители арена-выживания и билдостроения.
+              Премиум-цена 7.99 доллара, Early Access, DLC с биомами и персонажами, без
+              внутриигровых покупок.
+            </li>
+            <li>
+              <b>Маркетинг и риски.</b> Демо к Steam Next Fest, короткие видео «моё Эхо», «сид дня»
+              для стримеров. Риск перенасыщенного жанра закрываем качеством билдов и единым
+              арт-стилем.
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="tech-title">
+        <div class="wrap">
+          <h2 id="tech-title">Технологии и AI</h2>
+          <ul class="list">
+            <li>
+              Phaser 3.90 + TypeScript + Vite, раздача через GitHub Pages. Логика
+              (<code>sim/</code>) отделена от рендера: фиксированный шаг 1/60, seed-RNG, пул на 150
+              врагов.
+            </li>
+            <li>
+              Всё локально: шрифт OFL, эффекты — генератор ZzFX (MIT), графика и музыка процедурные.
+              Никаких CDN и сетевых запросов в рантайме, сохранение — в localStorage.
+            </li>
+            <li>
+              AI: DeepSeek Harness (DeepSeek 4.1) писал код, тесты, баланс-бота и эту страницу;
+              дизайн, числа и объём — решения автора. Журнал ведётся с первого дня.
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="links-title">
+        <div class="wrap">
+          <h2 id="links-title">Ссылки</h2>
+          <ul class="links">
+            <li><a href="../">Играть в браузере</a></li>
+            <li><a href="https://github.com/ER01234/Echo">Исходный код на GitHub</a></li>
+            <li>
+              <a href="https://github.com/ER01234/Echo/blob/main/docs/06-ai-log.md">
+                Журнал использования AI
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/ER01234/Echo/blob/main/docs/balance-report.md">
+                Отчёт о балансе
+              </a>
+            </li>
+          </ul>
+          <p class="note">
+            Внешний плейтест не проводился: сложность и целевые проценты побед на людях не
+            проверялись. FPS замерен в Chrome — 60 кадров в секунду при 150 врагах, в том числе
+            после прогрева при эмуляции слабого процессора. Баланс — по бот-прогонам на десятках
+            сидов.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap">
+        <p>ECHO · прототип для тестового задания GamesUp42 · 2026</p>
+        <p class="footer__small">
+          Phaser 3.90 (MIT), шрифт Press Start 2P (OFL), звук ZzFX (MIT), графика и музыка — свои.
+          Полный список — в CREDITS.md репозитория.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>
