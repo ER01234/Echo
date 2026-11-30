@@ -1,6 +1,7 @@
 import { isAchievementId } from '../data/achievements';
 import { characterRoster, defaultCharacterId, isCharacterId } from '../data/characters';
 import type { CharacterId } from '../data/characters';
+import { createDefaultEffectsSettings, sanitizeEffectsSettings } from '../data/effect-settings';
 import { isBossId } from '../data/enemies';
 import { isSeedMode } from '../data/seed';
 import { createDefaultAudioSettings, sanitizeAudioSettings } from '../data/settings';
@@ -57,9 +58,9 @@ export interface SaveMigration {
  * Shipped schema upgrades. Version 1 stored currencies and meta nodes; version
  * 2 adds the Echo slots; version 3 adds the hub selection; version 4 adds the
  * unlock progress; version 5 adds achievements and the repeatable Memory rank;
- * version 6 adds the seed mode; version 7 adds the audio settings. Each step
- * only has to create its new fields, so saves from any earlier build keep
- * working.
+ * version 6 adds the seed mode; version 7 adds the audio settings; version 8
+ * adds the visual effect switches. Each step only has to create its new fields,
+ * so saves from any earlier build keep working.
  */
 export const saveMigrations: readonly SaveMigration[] = [
   {
@@ -103,6 +104,11 @@ export const saveMigrations: readonly SaveMigration[] = [
     to: 7,
     migrate: (save) => ({ ...save, settings: createDefaultAudioSettings() }),
   },
+  {
+    from: 7,
+    to: 8,
+    migrate: (save) => ({ ...save, effects: createDefaultEffectsSettings() }),
+  },
 ];
 
 /** A new account: current version, zero currencies, empty tree and Echoes. */
@@ -118,6 +124,7 @@ export function createDefaultSave(): SaveData {
     hub: createDefaultHubState(),
     progress: createDefaultProgress(),
     settings: createDefaultAudioSettings(),
+    effects: createDefaultEffectsSettings(),
   };
 }
 
@@ -358,6 +365,7 @@ export function sanitizeSave(raw: unknown): SaveData {
     hub: sanitizeHubState(ownValue(source, 'hub'), progress.characters),
     progress,
     settings: sanitizeAudioSettings(ownValue(source, 'settings')),
+    effects: sanitizeEffectsSettings(ownValue(source, 'effects')),
   };
 }
 

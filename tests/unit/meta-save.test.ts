@@ -11,6 +11,7 @@ import {
 } from '../../src/data/save';
 import type { SaveData } from '../../src/data/save';
 import { createDefaultAudioSettings } from '../../src/data/settings';
+import { createDefaultEffectsSettings } from '../../src/data/effect-settings';
 import {
   createDefaultSave,
   loadSave,
@@ -63,7 +64,7 @@ const migrationChainToThree: SaveMigration[] = [
 
 describe('save schema data', () => {
   it('pins the current schema version and two distinct slots', () => {
-    expect(saveSchemaVersion).toBe(7);
+    expect(saveSchemaVersion).toBe(8);
     expect(saveKeys.primary).not.toBe(saveKeys.backup);
     expect(saveSources).toEqual(['primary', 'backup', 'default']);
     expect(saveDefaults).toEqual({ shards: 0, memory: 0 });
@@ -89,6 +90,7 @@ describe('save schema data', () => {
       hub: createDefaultHubState(),
       progress: createDefaultProgress(),
       settings: createDefaultAudioSettings(),
+      effects: createDefaultEffectsSettings(),
     });
 
     first.meta.shards = 5;
@@ -115,6 +117,7 @@ describe('sanitizeSave', () => {
       hub: createDefaultHubState(),
       progress: createDefaultProgress(),
       settings: createDefaultAudioSettings(),
+      effects: createDefaultEffectsSettings(),
     });
   });
 
@@ -206,6 +209,7 @@ describe('sanitizeSave', () => {
 
     expect(Object.keys(save).sort()).toEqual([
       'echoes',
+      'effects',
       'hub',
       'meta',
       'progress',
@@ -429,6 +433,7 @@ describe('loadSave', () => {
       hub: createDefaultHubState(),
       progress: createDefaultProgress(),
       settings: createDefaultAudioSettings(),
+      effects: createDefaultEffectsSettings(),
     });
   });
 
@@ -504,6 +509,7 @@ describe('writeSave', () => {
       hub: createDefaultHubState(),
       progress: createDefaultProgress(),
       settings: createDefaultAudioSettings(),
+      effects: createDefaultEffectsSettings(),
     });
   });
 
@@ -540,7 +546,7 @@ describe('writeSave', () => {
 
 describe('migrations', () => {
   it('ships every migration step up to the current schema', () => {
-    expect(saveMigrations).toHaveLength(6);
+    expect(saveMigrations).toHaveLength(7);
     expect(saveMigrations[0].from).toBe(1);
     expect(saveMigrations[0].to).toBe(2);
     expect(saveMigrations[1].from).toBe(2);
@@ -553,7 +559,9 @@ describe('migrations', () => {
     expect(saveMigrations[4].to).toBe(6);
     expect(saveMigrations[5].from).toBe(6);
     expect(saveMigrations[5].to).toBe(7);
-    expect(saveMigrations[5].to).toBe(saveSchemaVersion);
+    expect(saveMigrations[6].from).toBe(7);
+    expect(saveMigrations[6].to).toBe(8);
+    expect(saveMigrations[6].to).toBe(saveSchemaVersion);
   });
 
   it('migrates a v1 save by adding Echo slots, a default hub and unlock progress', () => {
@@ -574,6 +582,7 @@ describe('migrations', () => {
       hub: createDefaultHubState(),
       progress: createDefaultProgress(),
       settings: createDefaultAudioSettings(),
+      effects: createDefaultEffectsSettings(),
     });
   });
 
@@ -602,6 +611,30 @@ describe('migrations', () => {
     expect(result?.schemaVersion).toBe(saveSchemaVersion);
     expect(result?.meta.shards).toBe(4);
     expect(result?.settings).toEqual(createDefaultAudioSettings());
+    expect(result?.effects).toEqual(createDefaultEffectsSettings());
+  });
+
+  it('adds default effect switches when migrating a v7 save', () => {
+    const result = migrateSave({
+      schemaVersion: 7,
+      meta: { shards: 2, memory: 0, purchasedNodes: [] },
+      echoes: [],
+      hub: createDefaultHubState(),
+      progress: createDefaultProgress(),
+      settings: createDefaultAudioSettings(),
+    });
+
+    expect(result?.schemaVersion).toBe(saveSchemaVersion);
+    expect(result?.effects).toEqual(createDefaultEffectsSettings());
+  });
+
+  it('keeps stored effect switches through a load', () => {
+    const result = sanitizeSave({
+      schemaVersion: saveSchemaVersion,
+      effects: { screenShake: false, damageNumbers: true },
+    });
+
+    expect(result.effects).toEqual({ screenShake: false, damageNumbers: true });
   });
 
   it('keeps stored audio settings through a load', () => {
@@ -715,6 +748,7 @@ describe('migrations', () => {
       hub: createDefaultHubState(),
       progress: createDefaultProgress(),
       settings: createDefaultAudioSettings(),
+      effects: createDefaultEffectsSettings(),
     });
   });
 

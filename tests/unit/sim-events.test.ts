@@ -13,6 +13,7 @@ import {
 import type { WorldEvent } from '../../src/sim/events';
 import { spawnShard } from '../../src/sim/pickup';
 import { createPlayer, damagePlayer } from '../../src/sim/player';
+import { applyStatus, updateStatuses } from '../../src/sim/status';
 import type { StatBlock } from '../../src/sim/stat-block';
 import { World } from '../../src/sim/world';
 
@@ -35,7 +36,7 @@ describe('world event queue', () => {
     const events: WorldEvent[] = [];
 
     for (let index = 0; index < maxWorldEvents + 6; index += 1) {
-      pushWorldEvent(events, { type: 'hit', x: index, y: 0 });
+      pushWorldEvent(events, { type: 'hit', x: index, y: 0, amount: 1, showNumber: true });
     }
 
     expect(events).toHaveLength(maxWorldEvents);
@@ -46,7 +47,7 @@ describe('world event queue', () => {
     const events: WorldEvent[] = [];
 
     pushWorldEvent(events, { type: 'pickup', x: 1, y: 2, value: 1 });
-    pushWorldEvent(events, { type: 'hit', x: 3, y: 4 });
+    pushWorldEvent(events, { type: 'hit', x: 3, y: 4, amount: 2, showNumber: true });
 
     const taken = takeWorldEvents(events);
 
@@ -56,9 +57,9 @@ describe('world event queue', () => {
 
   it('counts events of one type', () => {
     const events: WorldEvent[] = [
-      { type: 'hit', x: 0, y: 0 },
-      { type: 'kill', role: 'normal', x: 0, y: 0 },
-      { type: 'hit', x: 1, y: 1 },
+      { type: 'hit', x: 0, y: 0, amount: 1, showNumber: true },
+      { type: 'kill', role: 'normal', x: 0, y: 0, amount: 1, showNumber: true },
+      { type: 'hit', x: 1, y: 1, amount: 1, showNumber: true },
     ];
 
     expect(countWorldEvents(events, 'hit')).toBe(2);
@@ -106,6 +107,10 @@ describe('combat hooks', () => {
 
     expect(countWorldEvents(afterHit, 'hit')).toBe(1);
     expect(countWorldEvents(afterHit, 'kill')).toBe(0);
+    expect(afterHit.find((event) => event.type === 'hit')).toMatchObject({
+      amount: 1,
+      showNumber: true,
+    });
 
     damageEnemy(world, tough.entity, 999);
 
@@ -113,6 +118,34 @@ describe('combat hooks', () => {
 
     expect(countWorldEvents(afterKill, 'kill')).toBe(1);
     expect(afterKill.find((event) => event.type === 'kill')).toMatchObject({ role: 'normal' });
+  });
+
+  it('marks status damage-over-time as not worth a damage number', () => {
+    const world = makeWorld();
+
+    makePlayer(world);
+
+    const enemy = spawnEnemy(world, 'crawler', 700, 500);
+
+    if (enemy === null) {
+      throw new Error('expected an enemy');
+    }
+
+    applyStatus(world, enemy, 'burning', {});
+
+    for (let tick = 0; tick < 40; tick += 1) {
+      updateStatuses(world);
+    }
+
+    const events = world.takeEvents();
+    const dot = events.find((event) => event.type === 'hit');
+
+    expect(dot).toBeDefined();
+
+    if (dot?.type === 'hit') {
+      expect(dot.amount).toBeGreaterThan(0);
+      expect(dot.showNumber).toBe(false);
+    }
   });
 
   it('reports the role of an elite and a boss kill', () => {

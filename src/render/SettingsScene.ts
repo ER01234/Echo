@@ -7,6 +7,8 @@ import { musicTracks } from '../data/music';
 import { palette } from '../data/palette';
 import { SceneKey } from '../data/scenes';
 import type { SaveData } from '../data/save';
+import type { EffectsSettings } from '../data/effect-settings';
+import { toggleEffect } from '../data/effect-settings';
 import type { AudioChannel, AudioSettings } from '../data/settings';
 import {
   adjustVolume,
@@ -19,7 +21,7 @@ import { settingsConfig } from '../data/settings-ui';
 import { uiFont } from '../data/typography';
 import { loadSave } from '../meta/save';
 import type { SaveStorage } from '../meta/save';
-import { saveAudioSettings } from '../meta/settings';
+import { saveSettings } from '../meta/settings';
 import { createLocalStorageSaveStorage } from '../meta/storage';
 
 interface VolumeRow {
@@ -29,26 +31,28 @@ interface VolumeRow {
   readonly percent: Phaser.GameObjects.Text;
 }
 
-/** Music, effects, mute and the back button. */
-const ROW_COUNT = 4;
+/** Music, effects, mute, screen shake, damage numbers and the back button. */
+const ROW_COUNT = 6;
 
 function toColor(css: string): number {
   return Phaser.Display.Color.HexStringToColor(css).color;
 }
 
 /**
- * Sound settings screen (task 5.1).
+ * Settings screen (tasks 5.1 and 5.2).
  *
- * Opened from the hub with `S`. Two ten-step volume sliders, a mute switch and a
- * quiet preview of the Ruins theme make the effect of every press audible right
- * away. Each change is written through `meta/settings.ts`, so mute and volumes
- * survive a reload; if storage is unavailable the screen keeps working for the
- * session and says that the change was not saved.
+ * Opened from the hub with `S`. Two ten-step volume sliders, a mute switch, two
+ * effect toggles and a quiet preview of the Ruins theme make the effect of every
+ * press audible or visible right away. Each change is written through
+ * `meta/settings.ts`, so the choices survive a reload; if storage is unavailable
+ * the screen keeps working for the session and says that the change was not
+ * saved.
  */
 export class SettingsScene extends Phaser.Scene {
   private storage!: SaveStorage;
   private save!: SaveData;
   private settings!: AudioSettings;
+  private effects!: EffectsSettings;
   private sfx: SfxHandle | null = null;
   private music: MusicHandle | null = null;
   private selected = 0;
@@ -56,6 +60,7 @@ export class SettingsScene extends Phaser.Scene {
   private volumeRows: VolumeRow[] = [];
   private selectionFrames: Phaser.GameObjects.Rectangle[] = [];
   private muteState!: Phaser.GameObjects.Text;
+  private toggleStates: { key: keyof EffectsSettings; text: Phaser.GameObjects.Text }[] = [];
   private statusText!: Phaser.GameObjects.Text;
   private noteText!: Phaser.GameObjects.Text;
   private upKeys: Phaser.Input.Keyboard.Key[] = [];
@@ -76,9 +81,11 @@ export class SettingsScene extends Phaser.Scene {
 
     this.save = save;
     this.settings = { ...save.settings };
+    this.effects = { ...save.effects };
     this.selected = 0;
     this.leaving = false;
     this.volumeRows = [];
+    this.toggleStates = [];
     this.selectionFrames = [];
     this.cameras.main.setBackgroundColor(palette.bg);
 
@@ -179,6 +186,8 @@ export class SettingsScene extends Phaser.Scene {
     this.createVolumeRow(0, 0, 'music', settingsConfig.musicLabel);
     this.createVolumeRow(1, 1, 'sfx', settingsConfig.sfxLabel);
     this.createMuteRow();
+    this.createToggleRow(3, 3, 'screenShake', settingsConfig.shakeLabel);
+    this.createToggleRow(4, 4, 'damageNumbers', settingsConfig.damageNumbersLabel);
     this.createBackButton();
   }
 
@@ -288,6 +297,41 @@ export class SettingsScene extends Phaser.Scene {
     ).setOrigin(1, 0.5);
   }
 
+  private createToggleRow(
+    index: number,
+    row: number,
+    key: keyof EffectsSettings,
+    label: string,
+  ): void {
+    const { layout, sizes } = settingsConfig;
+    const top = layout.rowTops[row] ?? layout.rowTops[0];
+    const centerY = top + layout.rowHeight / 2;
+    const frame = this.add
+      .rectangle(layout.rowLeft, top, layout.rowWidth, layout.rowHeight, toColor(palette.bg), 0.25)
+      .setOrigin(0, 0)
+      .setStrokeStyle(1, toColor(palette.line), 0.8)
+      .setInteractive({ useHandCursor: true });
+
+    frame.on('pointerdown', () => {
+      this.selectRow(index);
+      this.toggleEffectSetting(key);
+    });
+
+    this.selectionFrames.push(frame);
+
+    this.text(layout.labelX, centerY, label, sizes.rowLabel, palette.text).setOrigin(0, 0.5);
+
+    const state = this.text(
+      layout.muteValueX,
+      centerY,
+      settingsConfig.toggleOn,
+      sizes.rowValue,
+      palette.heal,
+    ).setOrigin(1, 0.5);
+
+    this.toggleStates.push({ key, text: state });
+  }
+
   private createBackButton(): void {
     const { layout, sizes } = settingsConfig;
     const centerX = (layout.panelLeft + layout.panelWidth / 2) | 0;
@@ -374,7 +418,7 @@ export class SettingsScene extends Phaser.Scene {
     this.render();
   }
 
-  /** Adjust the selected row: a volume step or the mute switch. */
+  /** Adjust the selected row: a volume step or a toggle. */
   private change(direction: -1 | 1): void {
     if (this.selected === 0) {
       this.settings = adjustVolume(this.settings, 'music', direction);
@@ -393,7 +437,24 @@ export class SettingsScene extends Phaser.Scene {
 
     if (this.selected === 2) {
       this.toggleMuteSetting();
+      return;
     }
+
+    if (this.selected === 3) {
+      this.toggleEffectSetting('screenShake');
+      return;
+    }
+
+    if (this.selected === 4) {
+      this.toggleEffectSetting('damageNumbers');
+    }
+  }
+
+  private toggleEffectSetting(key: keyof EffectsSettings): void {
+    this.effects = toggleEffect(this.effects, key);
+    this.persist();
+    this.sfx?.play('uiClick');
+    this.render();
   }
 
   private toggleMuteSetting(): void {
@@ -414,10 +475,11 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   private persist(): void {
-    const result = saveAudioSettings(this.storage, this.save, this.settings);
+    const result = saveSettings(this.storage, this.save, this.settings, this.effects);
 
     this.save = result.save;
     this.settings = result.save.settings;
+    this.effects = result.save.effects;
     this.statusText.setText(
       result.written ? settingsConfig.savedLabel : settingsConfig.saveFailedLabel,
     );
@@ -449,6 +511,13 @@ export class SettingsScene extends Phaser.Scene {
 
     this.muteState.setText(this.settings.muted ? settingsConfig.muteOff : settingsConfig.muteOn);
     this.muteState.setColor(this.settings.muted ? palette.danger : palette.heal);
+
+    for (const state of this.toggleStates) {
+      const enabled = this.effects[state.key];
+
+      state.text.setText(enabled ? settingsConfig.toggleOn : settingsConfig.toggleOff);
+      state.text.setColor(enabled ? palette.heal : palette.muted);
+    }
 
     this.selectionFrames.forEach((frame, index) => {
       const selected = index === this.selected;

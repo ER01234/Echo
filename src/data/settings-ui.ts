@@ -1,21 +1,26 @@
 /**
- * Copy and layout for the sound settings screen (task 5.1).
+ * Copy and layout for the settings screen (tasks 5.1 and 5.2).
  *
  * docs/02 section 12 asks for volume controls in the menu. The hub is that menu,
- * so it opens this screen with `S`. Sizes are game pixels at 1280x720; colours
- * are picked from `palette.ts` by the scene.
+ * so it opens this screen with `S`; task 5.2 added the screen-shake and
+ * damage-number switches on the same page. Sizes are game pixels at 1280x720;
+ * colours are picked from `palette.ts` by the scene.
  */
 export const settingsConfig = {
-  title: 'ЗВУК',
-  subtitle: 'ГРОМКОСТЬ И ТИШИНА',
+  title: 'НАСТРОЙКИ',
+  subtitle: 'ЗВУК, ТРЯСКА И ЧИСЛА',
   musicLabel: 'МУЗЫКА',
   sfxLabel: 'ЭФФЕКТЫ',
   muteLabel: 'ЗВУК',
   muteOn: 'ВКЛЮЧЁН',
   muteOff: 'ВЫКЛЮЧЕН',
+  shakeLabel: 'ТРЯСКА ЭКРАНА',
+  damageNumbersLabel: 'ЧИСЛА УРОНА',
+  toggleOn: 'ВКЛЮЧЕНО',
+  toggleOff: 'ВЫКЛЮЧЕНО',
   backLabel: 'НАЗАД В ХАБ',
   backHint: 'R / ESC',
-  hint: '↑/↓ — ВЫБОР · ←/→ — ГРОМКОСТЬ · M — ЗВУК · R/ESC — НАЗАД',
+  hint: '↑/↓ — ВЫБОР · ←/→ — ИЗМЕНИТЬ · M — ЗВУК · R/ESC — НАЗАД',
   previewLabel: 'ПРЕВЬЮ: ТЕМА РУИН — МЕНЯЙ ГРОМКОСТЬ И СЛУШАЙ',
   savedLabel: 'СОХРАНЕНО',
   saveFailedLabel: 'ХРАНИЛИЩЕ НЕДОСТУПНО — НАСТРОЙКИ НЕ СОХРАНЕНЫ',
@@ -44,12 +49,12 @@ export const settingsConfig = {
     panelLeft: 300,
     panelTop: 148,
     panelWidth: 680,
-    panelHeight: 372,
+    panelHeight: 512,
     rowLeft: 340,
     rowWidth: 600,
     rowHeight: 54,
-    /** Frame tops of the music, effects and mute rows. */
-    rowTops: [182, 246, 310],
+    /** Frame tops: music, effects, mute, screen shake, damage numbers. */
+    rowTops: [182, 246, 310, 374, 438],
     labelX: 356,
     percentX: 676,
     muteValueX: 922,
@@ -60,12 +65,12 @@ export const settingsConfig = {
     segmentWidth: 13,
     segmentGap: 4,
     segmentHeight: 16,
-    backY: 392,
+    backY: 520,
     backWidth: 300,
     backHeight: 44,
-    hintY: 444,
-    statusY: 474,
-    noteY: 502,
+    hintY: 566,
+    statusY: 596,
+    noteY: 624,
     padding: 16,
   },
 } as const;

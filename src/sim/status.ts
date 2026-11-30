@@ -204,7 +204,7 @@ export function updateStatuses(world: World): void {
           const damage = definition.tickDamage * status.stacks;
           const tags: readonly ContentTag[] = definition.tag ? [definition.tag] : [];
 
-          damageEnemy(world, enemy.entity, damage, { tags });
+          damageEnemy(world, enemy.entity, damage, { tags, showNumber: false });
 
           if (!isEnemyAlive(world, enemy)) {
             break;

@@ -572,6 +572,11 @@ export interface DamageEnemyOptions {
   /** Origin of the hit, used for the shield's frontal check. */
   readonly sourceX?: number;
   readonly sourceY?: number;
+  /**
+   * Whether the renderer may show a floating damage number (default true).
+   * Status damage-over-time passes false so ticks do not fill the screen.
+   */
+  readonly showNumber?: boolean;
 }
 
 /**
@@ -626,11 +631,13 @@ export function damageEnemy(
 
   const before = entity.hp;
   const after = Math.max(0, before - applied);
+  const taken = before - after;
+  const showNumber = options.showNumber !== false;
 
   entity.hp = after;
 
-  if (after > 0 && before > after) {
-    world.recordEvent({ type: 'hit', x: entity.x, y: entity.y });
+  if (after > 0 && taken > 0) {
+    world.recordEvent({ type: 'hit', x: entity.x, y: entity.y, amount: taken, showNumber });
   }
 
   if (after === 0 && before > 0) {
@@ -650,7 +657,7 @@ export function damageEnemy(
       world.boss = null;
     }
 
-    world.recordEvent({ type: 'kill', role, x, y });
+    world.recordEvent({ type: 'kill', role, x, y, amount: taken, showNumber });
 
     if (deathHazard !== undefined) {
       spawnHazard(world, x, y, deathHazard);

@@ -45,7 +45,7 @@ export const hubConfig = {
   archiveKey: 'C',
   altarLabel: 'АЛТАРЬ',
   altarKey: 'A',
-  settingsLabel: 'ЗВУК',
+  settingsLabel: 'НАСТРОЙКИ',
   settingsKey: 'S',
   seedKey: 'D',
   seedDailyTemplate: 'СИД ДНЯ {date} · {seed} · [D] СТАНДАРТ',
@@ -53,7 +53,7 @@ export const hubConfig = {
   seedDailyOn: 'СИД ДНЯ СОХРАНЁН',
   seedStandardOn: 'СТАНДАРТНЫЙ СИД СОХРАНЁН',
   seedSaveFailed: 'ХРАНИЛИЩЕ НЕДОСТУПНО — СИД НЕ СОХРАНЁН',
-  hint: 'КЛИК — ПЕРСОНАЖ · 1–4 — ЭХО · T — ДЕРЕВО · C — АРХИВ · A — АЛТАРЬ · S — ЗВУК · ПРОБЕЛ — В ЗАБЕГ',
+  hint: 'КЛИК — ПЕРСОНАЖ · 1–4 — ЭХО · T — ДЕРЕВО · C — АРХИВ · A — АЛТАРЬ · S — НАСТРОЙКИ · ПРОБЕЛ — В ЗАБЕГ',
   separator: ' · ',
   /** Cells after the Echo slots hold the "no Echo" choice. */
   choiceCells: echoConfig.maxSlots + 1,

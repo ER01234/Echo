@@ -1,6 +1,7 @@
 import { defaultCharacterId } from './characters';
 import type { CharacterId } from './characters';
 import type { EchoSnapshot } from './echo';
+import type { EffectsSettings } from './effect-settings';
 import { memoryRankConfig } from './memory';
 import type { SeedMode } from './seed';
 import type { AudioSettings } from './settings';
@@ -15,10 +16,11 @@ import type { AudioSettings } from './settings';
  * adds unlock progress (characters and the bosses whose first kill paid
  * Memory). Schema v5 adds achievements, the finished-run counter and the
  * repeatable Memory rank; schema v6 adds the run-seed mode; schema v7 adds the
- * audio settings (music and effect volume plus mute). Every migration fills the
+ * audio settings (music and effect volume plus mute); schema v8 adds the visual
+ * effect switches (screen shake and damage numbers). Every migration fills the
  * new fields with their defaults.
  */
-export const saveSchemaVersion = 7;
+export const saveSchemaVersion = 8;
 
 /**
  * Storage keys. The schema version lives inside the document, not in the key,
@@ -112,6 +114,8 @@ export interface SaveData {
   progress: SaveProgress;
   /** Music and effect volume plus mute (task 5.1). */
   settings: AudioSettings;
+  /** Screen shake and damage-number switches (task 5.2). */
+  effects: EffectsSettings;
 }
 
 /** A fresh unlock state: only the starting character, no credit yet. */

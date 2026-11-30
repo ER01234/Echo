@@ -11,18 +11,28 @@ describe('soundForWorldEvent', () => {
     expect(soundForWorldEvent(event({ type: 'shot', weapon: 'sparkWand', x: 0, y: 0 }))).toBe(
       'shot',
     );
-    expect(soundForWorldEvent(event({ type: 'hit', x: 0, y: 0 }))).toBe('hit');
+    expect(
+      soundForWorldEvent(event({ type: 'hit', x: 0, y: 0, amount: 3, showNumber: true })),
+    ).toBe('hit');
     expect(soundForWorldEvent(event({ type: 'pickup', x: 0, y: 0, value: 1 }))).toBe('pickup');
   });
 
   it('picks a death sound by enemy role', () => {
-    expect(soundForWorldEvent(event({ type: 'kill', role: 'normal', x: 0, y: 0 }))).toBe(
-      'enemyDeath',
-    );
-    expect(soundForWorldEvent(event({ type: 'kill', role: 'elite', x: 0, y: 0 }))).toBe(
-      'eliteDeath',
-    );
-    expect(soundForWorldEvent(event({ type: 'kill', role: 'boss', x: 0, y: 0 }))).toBe('bossDeath');
+    expect(
+      soundForWorldEvent(
+        event({ type: 'kill', role: 'normal', x: 0, y: 0, amount: 3, showNumber: true }),
+      ),
+    ).toBe('enemyDeath');
+    expect(
+      soundForWorldEvent(
+        event({ type: 'kill', role: 'elite', x: 0, y: 0, amount: 3, showNumber: true }),
+      ),
+    ).toBe('eliteDeath');
+    expect(
+      soundForWorldEvent(
+        event({ type: 'kill', role: 'boss', x: 0, y: 0, amount: 3, showNumber: true }),
+      ),
+    ).toBe('bossDeath');
   });
 
   it('maps the player, boss and ability events', () => {

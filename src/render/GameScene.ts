@@ -29,6 +29,7 @@ import { playerConfig, playerLimits } from '../data/player';
 import { SceneKey } from '../data/scenes';
 import type { RunOutcome } from '../data/run-end';
 import { normalizeSeed, seedConfig } from '../data/seed';
+import type { EffectsSettings } from '../data/effect-settings';
 import { effectiveVolume } from '../data/settings';
 import type { AudioSettings } from '../data/settings';
 import { statusDefinitions } from '../data/statuses';
@@ -76,6 +77,7 @@ import { World } from '../sim/world';
 import { isDebugEnabled } from '../ui/debug-flag';
 import { drawArenaTiles } from './ArenaTiles';
 import { BossHud } from './BossHud';
+import { CombatEffects } from './CombatEffects';
 import { DebugOverlay } from './DebugOverlay';
 import {
   enemyRingTextureKey,
@@ -199,6 +201,8 @@ export class GameScene extends Phaser.Scene {
   private music: MusicHandle | null = null;
   private sfx: SfxHandle | null = null;
   private audioSettings!: AudioSettings;
+  private effectsSettings!: EffectsSettings;
+  private combatEffects!: CombatEffects;
   private runEcho: EchoSnapshot | null = null;
   private metaNodes: readonly string[] = [];
   private memoryRanks = 0;
@@ -267,6 +271,7 @@ export class GameScene extends Phaser.Scene {
     this.memoryRanks = data.memoryRanks ?? this.savedMemoryRanks();
     this.runBonuses = metaRunBonuses(this.metaNodes);
     this.audioSettings = this.savedAudioSettings();
+    this.effectsSettings = this.savedEffectsSettings();
 
     const stats = data.stats ?? this.startingStats();
     const weapons = data.weaponIds ?? this.startingWeapons();
@@ -330,6 +335,7 @@ export class GameScene extends Phaser.Scene {
       this.music = null;
       this.sfx?.stop();
       this.sfx = null;
+      this.combatEffects.destroy();
       this.choice?.destroy();
       this.choice = null;
       this.portalChoice?.destroy();
@@ -354,6 +360,7 @@ export class GameScene extends Phaser.Scene {
     this.createEffectPool();
     this.createOrbitPool();
     this.createAuraPool();
+    this.combatEffects = new CombatEffects(this, this.cameras.main, this.effectsSettings);
 
     this.playerRing = this.add
       .circle(player.entity.x, player.entity.y, playerConfig.radius, this.playerAccent, 0.18)
@@ -423,19 +430,25 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Turn simulation events into sounds.
+   * Turn simulation events into every piece of feedback.
    *
    * `World.events` is drained every frame, including the frames where the room
    * is already won or lost, so a death rattle cannot get stuck in the queue.
+   * One branch plays the sound, another feeds the pooled sparks, damage numbers
+   * and camera shake; nothing here writes to the simulation.
    */
-  private playSoundEvents(): void {
+  private handleWorldEvents(time: number): void {
+    this.combatEffects.beginFrame();
+
     for (const event of this.world.takeEvents()) {
       this.sfx?.play(soundForWorldEvent(event));
+      this.combatEffects.handleEvent(event, time);
     }
   }
 
   override update(time: number, delta: number): void {
-    this.playSoundEvents();
+    this.handleWorldEvents(time);
+    this.combatEffects.update(delta);
 
     if (this.phase !== 'combat') {
       if (this.phase === 'over' && Phaser.Input.Keyboard.JustDown(this.restartKey)) {
@@ -1137,6 +1150,14 @@ export class GameScene extends Phaser.Scene {
     const { save } = loadSave(storage);
 
     return save.settings;
+  }
+
+  /** Screen shake and damage-number switches, read once per room. */
+  private savedEffectsSettings(): EffectsSettings {
+    const storage = createLocalStorageSaveStorage();
+    const { save } = loadSave(storage);
+
+    return save.effects;
   }
 
   /** Starting stats of the chosen character with the bought meta nodes applied. */

@@ -18,12 +18,21 @@ export const maxWorldEvents = 64;
 
 export type WorldEvent =
   | { readonly type: 'shot'; readonly weapon: WeaponId; readonly x: number; readonly y: number }
-  | { readonly type: 'hit'; readonly x: number; readonly y: number }
+  | {
+      readonly type: 'hit';
+      readonly x: number;
+      readonly y: number;
+      readonly amount: number;
+      /** False for damage-over-time ticks that should not clutter the screen. */
+      readonly showNumber: boolean;
+    }
   | {
       readonly type: 'kill';
       readonly role: EnemyRole;
       readonly x: number;
       readonly y: number;
+      readonly amount: number;
+      readonly showNumber: boolean;
     }
   | { readonly type: 'pickup'; readonly x: number; readonly y: number; readonly value: number }
   | {
