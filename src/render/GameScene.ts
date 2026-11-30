@@ -50,6 +50,7 @@ import { persistTutorialHint } from '../meta/tutorial';
 import { metaRunBonuses } from '../meta/tree';
 import type { MetaRunBonuses } from '../meta/tree';
 import { createLocalStorageSaveStorage } from '../meta/storage';
+import { botInput } from '../sim/bot';
 import type { Entity } from '../sim/entity';
 import { createRoomChoice, createMutationChoice, upgradeCard } from '../sim/choice';
 import type { ChoiceCard } from '../sim/choice';
@@ -79,6 +80,7 @@ import { applyUpgrade } from '../sim/upgrade';
 import { equipWeapon, orbitBladePositions } from '../sim/weapon';
 import { World } from '../sim/world';
 import { isDebugEnabled } from '../ui/debug-flag';
+import { isBotEnabled, parseSpeedFlag } from '../ui/dev-flags';
 import { createTutorialState, updateTutorial } from '../ui/tutorial';
 import type { TutorialSnapshot, TutorialState } from '../ui/tutorial';
 import { drawArenaTiles } from './ArenaTiles';
@@ -266,6 +268,10 @@ export class GameScene extends Phaser.Scene {
   private phase: 'combat' | 'portal' | 'choice' | 'over' | 'paused' = 'combat';
   private choice: UpgradeChoice | null = null;
   private portalChoice: PortalChoice | null = null;
+  /** `?bot=1`: the balance bot drives the player and picks every card. */
+  private botEnabled = false;
+  /** `?speed=N`: fixed-step multiplier for long automated runs. */
+  private speedMultiplier = 1;
 
   constructor() {
     super({ key: 'GameScene' });
@@ -416,7 +422,14 @@ export class GameScene extends Phaser.Scene {
     });
     this.startMusic();
     this.startSfx();
-    this.debugOverlay = isDebugEnabled(window.location.search) ? new DebugOverlay(this) : null;
+
+    // Dev-only switches: the production build ignores them, like the debug
+    // handle in `main.ts`. Without a flag the run behaves normally.
+    const search = import.meta.env.DEV ? window.location.search : '';
+
+    this.botEnabled = isBotEnabled(search);
+    this.speedMultiplier = parseSpeedFlag(search);
+    this.debugOverlay = isDebugEnabled(search) ? new DebugOverlay(this) : null;
   }
 
   /**
@@ -619,7 +632,8 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    const steps = this.world.advance(delta / 1000, this.readInput());
+    const input = this.botEnabled ? botInput(this.world) : this.readInput();
+    const steps = this.world.advance((delta / 1000) * this.speedMultiplier, input);
 
     if (steps > 0) {
       this.pendingDash = false;
@@ -1715,6 +1729,11 @@ export class GameScene extends Phaser.Scene {
     this.phase = 'portal';
     this.cameras.main.stopFollow();
     this.portalChoice = new PortalChoice(this, portals, (portal) => this.choosePortal(portal));
+
+    // An automated run cannot click, so it takes the first portal immediately.
+    if (this.botEnabled && portals[0] !== undefined) {
+      this.choosePortal(portals[0]);
+    }
   }
 
   private choosePortal(portal: PortalDefinition): void {
@@ -1780,6 +1799,10 @@ export class GameScene extends Phaser.Scene {
       (card) => this.chooseMutation(card),
       { title: upgradeUi.mutationTitle, hint: upgradeUi.mutationHint },
     );
+
+    if (this.botEnabled) {
+      this.chooseMutation(upgradeCard(mutations[0]));
+    }
   }
 
   private chooseMutation(card: ChoiceCard): void {
@@ -1823,6 +1846,10 @@ export class GameScene extends Phaser.Scene {
     this.phase = 'choice';
     this.cameras.main.stopFollow();
     this.choice = new UpgradeChoice(this, cards, (card) => this.chooseCard(card));
+
+    if (this.botEnabled) {
+      this.chooseCard(cards[0]);
+    }
   }
 
   /** Apply the picked card and start the next room with the same build. */

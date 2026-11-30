@@ -21,6 +21,7 @@ describe('sim layer purity', () => {
     expect([...simSources].sort()).toEqual([
       'ability.ts',
       'boss.ts',
+      'bot.ts',
       'choice.ts',
       'damage.ts',
       'echo.ts',

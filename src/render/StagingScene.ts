@@ -27,6 +27,7 @@ import {
 } from '../sim/run';
 import type { StagingState } from '../sim/run';
 import type { TagCounter } from '../sim/tags';
+import { isBotEnabled } from '../ui/dev-flags';
 
 const TITLE_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
   fontFamily: uiFont.stack,
@@ -208,6 +209,15 @@ export class StagingScene extends Phaser.Scene {
     this.createActions(width / 2);
     this.renderStats();
     this.bindKeys();
+
+    // An automated soak cannot press keys: rest if the shards allow it, then
+    // continue into the next biome on the next tick.
+    if (import.meta.env.DEV && isBotEnabled(window.location.search)) {
+      this.time.delayedCall(0, () => {
+        this.rest();
+        this.continueRun();
+      });
+    }
   }
 
   override update(): void {
