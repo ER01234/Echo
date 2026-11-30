@@ -18,6 +18,16 @@ export const botConfig = {
   shardSeekRadius: 320,
   /** Stop drifting once this close to the arena centre, pixels. */
   centerTolerance: 40,
+  /** Use the signature ability when the nearest threat is closer than this. */
+  abilityRadius: 220,
+  /** Keep this much distance from a damaging hazard, pixels. */
+  hazardMargin: 14,
+  /** Keep this much distance from a wind-up explosion or slam, pixels. */
+  dangerMargin: 12,
+  /** Take the heal portal below this HP fraction when it is offered. */
+  healPortalThreshold: 0.55,
+  /** Hard cap on one boss fight, seconds; a real fight takes 20-60. */
+  bossMaxSeconds: 150,
   /** Extra simulated seconds after the room timer, to observe the outcome. */
   maxOvertimeSeconds: 2,
 } as const;

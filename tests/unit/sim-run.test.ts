@@ -98,13 +98,13 @@ describe('Staging Ground state', () => {
   });
 
   it('heals for a fraction of max HP, rounded up', () => {
-    expect(stagingHealAmount(100)).toBe(30);
-    expect(stagingHealAmount(33)).toBe(10);
+    expect(stagingHealAmount(100)).toBe(25);
+    expect(stagingHealAmount(33)).toBe(9);
     expect(stagingHealAmount(1)).toBe(stagingConfig.minHeal);
   });
 
   it('spends shards once and caps the heal at max HP', () => {
-    const state = createStagingState(70, 100, 25);
+    const state = createStagingState(90, 100, 25);
 
     expect(canRest(state)).toBe(true);
 

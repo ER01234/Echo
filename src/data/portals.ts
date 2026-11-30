@@ -36,9 +36,9 @@ export const portalDefinitions = {
   heal: {
     type: 'heal',
     name: 'ОТДЫХ',
-    description: 'Восстановить 25 HP',
+    description: 'Восстановить 20 HP',
     color: 'heal',
-    reward: 25,
+    reward: 20,
   },
   shards: {
     type: 'shards',

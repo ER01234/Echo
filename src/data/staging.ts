@@ -20,7 +20,7 @@ export const stagingConfig = {
   /** Shards spent on the single rest. */
   healCost: 10,
   /** Restored fraction of max HP, rounded up. */
-  healFraction: 0.3,
+  healFraction: 0.25,
   /** Never restore less than this, even on a tiny health pool. */
   minHeal: 1,
   /** Summary panel size in game pixels. */

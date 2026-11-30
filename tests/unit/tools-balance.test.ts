@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { botConfig } from '../../src/data/bot';
 import { playerStats } from '../../src/data/player';
 import { spawnEnemy } from '../../src/sim/enemy';
+import { spawnHazard } from '../../src/sim/hazard';
 import { spawnShard } from '../../src/sim/pickup';
 import { createPlayer, damagePlayer } from '../../src/sim/player';
 import { World } from '../../src/sim/world';
@@ -112,6 +113,61 @@ describe('botInput', () => {
     damagePlayer(player, playerStats.maxHp);
 
     expect(botInput(world)).toEqual({ moveX: 0, moveY: 0, dash: false });
+  });
+});
+
+describe('botInput danger handling', () => {
+  it('casts the signature ability at a close enemy', () => {
+    const world = makeWorld();
+    const player = makePlayer(world);
+    enemyAt(world, player.entity.x + 60, player.entity.y);
+
+    expect(botInput(world).ability).toBe(true);
+  });
+
+  it('does not cast the ability while it is cooling down', () => {
+    const world = makeWorld();
+    const player = makePlayer(world);
+    player.abilityCooldownFor = 2;
+    enemyAt(world, player.entity.x + 60, player.entity.y);
+
+    expect(botInput(world).ability).toBe(false);
+  });
+
+  it('steps out of a damaging hazard', () => {
+    const world = makeWorld();
+    makePlayer(world, 800, 600);
+    spawnHazard(world, 760, 600, {
+      radius: 80,
+      damage: 4,
+      tickInterval: 1,
+      color: 'poison',
+      duration: 3,
+    });
+
+    const input = botInput(world);
+
+    expect(input.moveX).toBeGreaterThan(0);
+    expect(Math.abs(input.moveY)).toBeLessThan(1e-6);
+  });
+
+  it('steps out of an elite slam wind-up outside the flee radius', () => {
+    const world = makeWorld();
+    makePlayer(world, 800, 600);
+    const elite = spawnEnemy(world, 'bogElder', 970, 600);
+
+    if (elite === null) {
+      throw new Error('expected an elite');
+    }
+
+    elite.phase = 'windup';
+    elite.phaseFor = 0.4;
+    elite.windupTotal = 0.8;
+
+    const input = botInput(world);
+
+    expect(input.moveX).toBeLessThan(0);
+    expect(Math.abs(input.moveY)).toBeLessThan(1e-6);
   });
 });
 

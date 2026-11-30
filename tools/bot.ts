@@ -1,6 +1,7 @@
 import { botConfig } from '../src/data/bot';
 import type { InputState } from '../src/sim/input';
 import { noInput } from '../src/sim/input';
+import type { PlayerState } from '../src/sim/player';
 import type { World } from '../src/sim/world';
 
 interface Nearest {
@@ -59,12 +60,74 @@ function nearestShard(world: World, x: number, y: number): Nearest | null {
   return best;
 }
 
+/** Point the bot should run away from this frame, if it stands in a danger zone. */
+interface Escape {
+  readonly fromX: number;
+  readonly fromY: number;
+}
+
 /**
- * Stub balance-bot policy: flee the nearest enemy, otherwise grab a nearby
- * shard, otherwise drift back to the arena centre.
+ * Damaging floor pools and wind-up circles the bot is inside.
  *
- * This is deliberately simple. The real policy (tag priorities, upgrade
- * choices, portal decisions) arrives with the balance pass in task 5.5.
+ * The bot is intentionally simple, but standing in a poison pool or under an
+ * exploding Bomber is a decision no player makes: stepping out of the zone is
+ * part of "do not stand still", not a smarter combat AI.
+ */
+function escapeZone(world: World, player: PlayerState): Escape | null {
+  const x = player.entity.x;
+  const y = player.entity.y;
+  const radius = player.entity.radius;
+
+  for (const hazard of world.hazards) {
+    const dx = x - hazard.x;
+    const dy = y - hazard.y;
+
+    if (Math.hypot(dx, dy) <= hazard.radius + radius + botConfig.hazardMargin) {
+      return { fromX: hazard.x, fromY: hazard.y };
+    }
+  }
+
+  for (const enemy of world.enemies) {
+    if (!enemy.entity.active || enemy.phase !== 'windup') {
+      continue;
+    }
+
+    const attack = enemy.definition.attack;
+
+    if (attack === undefined) {
+      continue;
+    }
+
+    if (attack.kind === 'explode' || attack.kind === 'slam') {
+      const dx = x - enemy.entity.x;
+      const dy = y - enemy.entity.y;
+
+      if (Math.hypot(dx, dy) <= attack.radius + radius + botConfig.dangerMargin) {
+        return { fromX: enemy.entity.x, fromY: enemy.entity.y };
+      }
+    }
+
+    if (attack.kind === 'blink') {
+      const dx = x - enemy.targetX;
+      const dy = y - enemy.targetY;
+
+      if (Math.hypot(dx, dy) <= enemy.entity.radius + 8 + radius + botConfig.dangerMargin) {
+        return { fromX: enemy.targetX, fromY: enemy.targetY };
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Stub balance-bot policy: flee the nearest threat, step out of a danger zone,
+ * otherwise grab a nearby shard, otherwise drift back to the arena centre.
+ *
+ * The signature ability (Pause for the Chronicker) is cast whenever an enemy is
+ * close and the cooldown allows it: without it the bot walks into the very
+ * crowd it just fled from. Upgrade, portal and mutation picks live in
+ * `tools/run-sim.ts`, because they only happen between rooms.
  */
 export function botInput(world: World): InputState {
   const player = world.player;
@@ -78,12 +141,26 @@ export function botInput(world: World): InputState {
   const enemy = nearestEnemy(world, playerX, playerY);
 
   if (enemy !== null && enemy.distance <= botConfig.fleeRadius) {
-    const away = toward(-enemy.dx, -enemy.dy);
+    const ability = player.abilityCooldownFor <= 0 && enemy.distance <= botConfig.abilityRadius;
 
     return {
-      ...away,
+      ...toward(-enemy.dx, -enemy.dy),
       dash: enemy.distance <= botConfig.dashRadius && player.dashCooldownFor <= 0,
+      ability,
     };
+  }
+
+  const zone = escapeZone(world, player);
+
+  if (zone !== null) {
+    const dx = playerX - zone.fromX;
+    const dy = playerY - zone.fromY;
+
+    if (dx === 0 && dy === 0) {
+      return toward(-player.facingX, -player.facingY);
+    }
+
+    return toward(dx, dy);
   }
 
   const shard = nearestShard(world, playerX, playerY);

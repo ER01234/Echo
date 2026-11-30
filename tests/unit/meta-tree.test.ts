@@ -191,7 +191,7 @@ describe('metaRunBonuses', () => {
     const bonuses = metaRunBonuses(['sturdyBones']);
 
     expect(bonuses.playerModifiers).toEqual([
-      { stat: 'maxHp', kind: 'flat', value: 20, source: 'sturdyBones' },
+      { stat: 'maxHp', kind: 'flat', value: 10, source: 'sturdyBones' },
     ]);
   });
 
@@ -259,9 +259,9 @@ describe('metaRunBonuses', () => {
 
     stats.addModifiers(bonuses.playerModifiers);
 
-    expect(stats.get('maxHp')).toBe(playerStats.maxHp + 20);
+    expect(stats.get('maxHp')).toBe(playerStats.maxHp + 10);
     expect(stats.get('moveSpeed')).toBeCloseTo(playerStats.moveSpeed * 1.08);
-    expect(stats.get('damage')).toBeCloseTo(playerStats.damage * 1.12);
+    expect(stats.get('damage')).toBeCloseTo(playerStats.damage * 1.08);
   });
 });
 
